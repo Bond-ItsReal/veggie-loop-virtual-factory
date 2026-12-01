@@ -22,6 +22,35 @@ const EXTINGUISHERS: [number, number][] = [
   [-16, 0], [90, -8],
 ];
 
+// One continuous mat: flat through the washer and separator, then straight up the hill.
+const BELT_SPEED = 1.2;
+const LIFT = 0.42;
+const FLAT_START = -11;
+const HILL_A: [number, number] = [25.2, 1.4];
+const HILL_B: [number, number] = [47.6, 22.3];
+const FLAT_LEN = HILL_A[0] - FLAT_START;
+const HILL_LEN = Math.hypot(HILL_B[0] - HILL_A[0], HILL_B[1] - HILL_A[1]);
+const HILL_ANGLE = Math.atan2(HILL_B[1] - HILL_A[1], HILL_B[0] - HILL_A[0]);
+const DROP_LEN = 3;
+const PATH_LEN = FLAT_LEN + HILL_LEN + DROP_LEN;
+const HOPPER_X = 49.8;
+const PLASTIC_LOOP = 44;
+
+/** Places an item `d` metres along the mat: flat run, hill climb, then the tip into the top hopper. */
+function placeOnMat(d: number, z: number, o: THREE.Object3D) {
+  if (d < FLAT_LEN) o.position.set(FLAT_START + d, HILL_A[1] + LIFT, z);
+  else if (d < FLAT_LEN + HILL_LEN) {
+    const f = (d - FLAT_LEN) / HILL_LEN;
+    // ease the corner so items roll onto the slope instead of jumping
+    const k = Math.min(1, (d - FLAT_LEN) / 1.2);
+    o.position.set(lerp(HILL_A[0], HILL_B[0], f) - Math.sin(HILL_ANGLE) * LIFT * k, lerp(HILL_A[1], HILL_B[1], f) + lerp(LIFT, Math.cos(HILL_ANGLE) * LIFT, k), z);
+  } else {
+    const f = (d - FLAT_LEN - HILL_LEN) / DROP_LEN;
+    o.position.set(HILL_B[0] + f * (HOPPER_X - HILL_B[0]), HILL_B[1] + LIFT + f * 0.8 - f * f * 2.4, z * (1 - f * 0.6));
+    o.scale.multiplyScalar(1 - f * 0.5);
+  }
+}
+
 const Steel = () => <meshStandardMaterial color="#8d99a6" metalness={0.7} roughness={0.35} />;
 const Yellow = () => <meshStandardMaterial color="#f2b705" metalness={0.3} roughness={0.55} />;
 const Dark = () => <meshStandardMaterial color="#39424b" metalness={0.5} roughness={0.6} />;
@@ -81,14 +110,15 @@ function Belt({ a, b, z = 0, width = 3, phase }: { a: [number, number]; b: [numb
 
 function WashAndSort() {
   const lights = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
-  const plasticU = (i: number) => {
-    const u = i / 10 + sim.beltPhase * 0.03;
-    return u - Math.floor(u);
+  /** Metres past its detector for plastic piece i (negative: still riding towards it). */
+  const pastDetector = (i: number) => {
+    const d = (i * PLASTIC_LOOP) / 10 + sim.beltPhase * BELT_SPEED;
+    return (d % PLASTIC_LOOP) - ((DETECTORS[i] ?? 10) - FLAT_START);
   };
   useFrame(() => {
     DETECTORS.forEach((_, k) => {
-      const u = plasticU(k);
-      lights.current[k]?.color.set(u > 0.68 && u < 0.85 ? "#ff2a2a" : "#35e06a");
+      const e = pastDetector(k);
+      lights.current[k]?.color.set(e > -1.2 && e < 2.5 ? "#ff2a2a" : "#35e06a");
     });
   });
   return (
@@ -98,7 +128,7 @@ function WashAndSort() {
         <cylinderGeometry args={[0.9, 3, 3, 4]} />
         <Steel />
       </mesh>
-      <Belt a={[-12.5, 1.4]} b={[26, 1.4]} phase={() => sim.beltPhase} />
+      <Belt a={[-12.5, 1.4]} b={[HILL_A[0] + 0.1, 1.4]} phase={() => sim.beltPhase} />
       {[-10, 0, 10, 20].map((x) => (
         <mesh key={x} position={[x, 0.7, 0]}>
           <boxGeometry args={[0.5, 1.2, 3.2]} />
@@ -159,15 +189,15 @@ function WashAndSort() {
       </mesh>
       <Sign title="2 · PLASTIC SEPARATOR" sub="15 m × 5 m × 7.5 m · 10 plastic detectors" position={[17, 6, 3.8]} />
 
-      {/* vegetable waste riding the mat */}
+      {/* vegetable waste rides the mat, climbs the hill and tips into the top hopper */}
       <Particles
-        count={44}
+        count={84}
         colors={VEG}
         update={(i, o) => {
-          const s = i / 44 + sim.beltPhase * 0.035;
-          o.position.set(-11 + (s - Math.floor(s)) * 36.5, 1.75, (rnd(i, 4) - 0.5) * 2.2);
+          const d = ((i / 84) * PATH_LEN + sim.beltPhase * BELT_SPEED) % PATH_LEN;
           o.rotation.set(rnd(i, 5) * 6, rnd(i, 6) * 6, 0);
           o.scale.setScalar(0.7 + rnd(i, 7) * 0.7);
+          placeOnMat(d, (rnd(i, 4) - 0.5) * 2.2, o);
         }}
       >
         <dodecahedronGeometry args={[0.3]} />
@@ -178,13 +208,14 @@ function WashAndSort() {
         count={10}
         colors={PLASTIC}
         update={(i, o) => {
-          const u = plasticU(i);
+          const e = pastDetector(i);
           const dx = DETECTORS[i] ?? 10;
           const z0 = (rnd(i, 8) - 0.5) * 2;
-          if (u < 0.75) o.position.set(lerp(-11, dx, u / 0.75), 1.75, z0);
+          if (e < 0) o.position.set(dx + e, HILL_A[1] + LIFT - 0.1, z0);
           else {
-            const v = (u - 0.75) / 0.25;
-            o.position.set(dx, 1.75 - v * v * 0.3, lerp(z0, 2.9, Math.min(1, v * 2)));
+            const v = Math.min(1, e / 1.6);
+            o.position.set(dx, HILL_A[1] + LIFT - 0.1 - v * v * 0.35, lerp(z0, 2.9, v));
+            if (e > 6) o.scale.setScalar(0);
           }
         }}
       >
@@ -192,32 +223,36 @@ function WashAndSort() {
         <meshStandardMaterial roughness={0.4} />
       </Particles>
 
-      {/* buffer hopper + escalator mat up to the top of the drying chamber */}
-      <mesh position={[26.3, 1.2, 0]}>
-        <boxGeometry args={[1.6, 2.2, 3.6]} />
-        <Steel />
-      </mesh>
-      <Belt a={[26, 2.2]} b={[47.6, 22.3]} phase={() => sim.pourPhase} />
-      {[0.35, 0.68, 0.96].map((f) => (
-        <mesh key={f} position={[lerp(26, 47.6, f), lerp(2.2, 22.3, f) / 2, f > 0.9 ? 0 : 0]} scale={[1, 1, f > 0.9 ? 0.35 : 1]}>
-          <boxGeometry args={[0.4, lerp(2.2, 22.3, f) - 0.3, f > 0.9 ? 0.4 : 3.4]} />
-          <Dark />
+      {/* the hill: escalator mat up to the hopper on top of the drying chamber */}
+      <Belt a={HILL_A} b={HILL_B} phase={() => sim.beltPhase} />
+      {[-1.6, 1.6].map((z) => (
+        <mesh key={z} position={[(HILL_A[0] + HILL_B[0]) / 2, (HILL_A[1] + HILL_B[1]) / 2 + 0.25, z]} rotation={[0, 0, HILL_ANGLE]}>
+          <boxGeometry args={[HILL_LEN, 0.7, 0.12]} />
+          <Yellow />
         </mesh>
       ))}
+      {[0.3, 0.6, 0.9].map((f) => {
+        const top = lerp(HILL_A[1], HILL_B[1], f) - 0.2;
+        return (
+          <mesh key={f} position={[lerp(HILL_A[0], HILL_B[0], f), top / 2, 0]}>
+            <boxGeometry args={[0.4, top, 3.4]} />
+            <Dark />
+          </mesh>
+        );
+      })}
+      <mesh position={[HOPPER_X, 21.3, 0]} rotation={[Math.PI, Math.PI / 4, 0]}>
+        <cylinderGeometry args={[0.8, 2.5, 2.4, 4, 1, true]} />
+        <meshStandardMaterial color="#8d99a6" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
+      </mesh>
+      {/* the hopper pours from above while the chamber is filling */}
       <Particles
-        count={36}
+        count={30}
         colors={VEG}
         update={(i, o) => {
-          const s = i / 36 + sim.pourPhase * 0.07;
-          const u = s - Math.floor(s);
+          const s = i / 30 + sim.pourPhase * 0.5;
+          const f = s - Math.floor(s);
           const top = 0.4 + sim.dryerFill * FILL_H;
-          if (u < 0.72) {
-            const f = u / 0.72;
-            o.position.set(lerp(26, 47.6, f), lerp(2.2, 22.3, f) + 0.4, (rnd(i, 4) - 0.5) * 2.2);
-          } else {
-            const f = (u - 0.72) / 0.28;
-            o.position.set(47.8 + f * 3, lerp(22.6, top, f * f), (rnd(i, 4) - 0.5) * (2.2 + f * 8));
-          }
+          o.position.set(HOPPER_X + (rnd(i, 2) - 0.5) * 5 * f, lerp(20.1, top, f * f), (rnd(i, 4) - 0.5) * 11 * f);
           o.scale.setScalar(sim.stage === "filling" ? 0.7 + rnd(i, 7) * 0.7 : 0);
         }}
       >
@@ -431,6 +466,17 @@ function Sieve() {
         <Steel />
       </mesh>
       <Belt a={[82.5, 1.2]} b={[97, 1.2]} z={12} width={2} phase={() => sim.beltPhase} />
+      <Particles
+        count={5}
+        update={(i, o) => {
+          const u = i / 5 + sim.sievePhase * 0.08;
+          o.position.set(lerp(83, 97, u - Math.floor(u)), 1.6, 12);
+          o.scale.setScalar(sieving() ? 1 : 0);
+        }}
+      >
+        <boxGeometry args={[1.25, 0.48, 0.9]} />
+        <meshStandardMaterial color="#efe3b8" roughness={0.95} />
+      </Particles>
       <mesh position={[101, 0.5, 12]}>
         <boxGeometry args={[9, 1, 8]} />
         <meshStandardMaterial color="#b9b4a8" roughness={0.9} />
