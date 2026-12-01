@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- Simulation rules live in `src/game/sim/` as plain TypeScript (no React/three imports) with tests beside them; scene components only draw `sim` from `src/game/state.ts`. Why: rules stay testable without a GPU.
+- One stepper (`Stepper` in `src/game/Game.tsx`) advances input, sim and camera; other `useFrame`s only read. Why: fixed update order.
+- The 3D route is `ssr: false`; canvas textures are created inside components, never at module scope. Why: the server has no DOM.
+- GLB models load through `src/assets/models/*.asset.json` pointers, credited in `CREDITS.md` there. Why: licences stay traceable.

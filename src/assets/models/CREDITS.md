@@ -1,0 +1,1 @@
+- truck.glb — Kenney "Starter Kit Racing" (vehicle-truck-green), https://github.com/KenneyNL/Starter-Kit-Racing — CC0
