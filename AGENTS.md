@@ -34,3 +34,4 @@ use the editor.
 - One stepper (`Stepper` in `src/game/Game.tsx`) advances input, sim and camera; other `useFrame`s only read. Why: fixed update order.
 - The 3D route is `ssr: false`; canvas textures are created inside components, never at module scope. Why: the server has no DOM.
 - GLB models load through `src/assets/models/*.asset.json` pointers, credited in `CREDITS.md` there. Why: licences stay traceable.
+- Dev-only `?cam=x,y,z,yaw,pitch` places the fly camera (in `Stepper`); use it with `/tmp/verify.py` for screenshots. Why: checks need a fixed view.

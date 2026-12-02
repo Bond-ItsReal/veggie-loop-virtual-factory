@@ -51,6 +51,13 @@ function Stepper({ onReady }: { onReady: () => void }) {
         camera.position.set(-30, 24, 60);
         s.yaw = -0.95;
         s.pitch = -0.28;
+        // dev only: ?cam=x,y,z,yaw,pitch places the fly camera for checks
+        const c = import.meta.env.DEV ? new URLSearchParams(window.location.search).get("cam")?.split(",").map(Number) : undefined;
+        if (c?.length === 5 && c.every(Number.isFinite)) {
+          camera.position.set(c[0] ?? 0, c[1] ?? 0, c[2] ?? 0);
+          s.yaw = c[3] ?? 0;
+          s.pitch = c[4] ?? 0;
+        }
       } else if (mode === "walk") {
         camera.position.set(-8, EYE_HEIGHT, 13);
         s.yaw = -1.25;

@@ -35,6 +35,10 @@ const DROP_LEN = 3;
 const PATH_LEN = FLAT_LEN + HILL_LEN + DROP_LEN;
 const HOPPER_X = 49.8;
 const PLASTIC_LOOP = 44;
+// Return belt: from the oversize collector at the sieve's low end up to the inlet on the powdering chamber.
+const RET_A: [number, number] = [81.9, 2.4];
+const RET_B: [number, number] = [68.4, 20.9];
+const RET_INLET_X = 66.9;
 
 /** Places an item `d` metres along the mat: flat run, hill climb, then the tip into the top hopper. */
 function placeOnMat(d: number, z: number, o: THREE.Object3D) {
@@ -101,10 +105,18 @@ function Belt({ a, b, z = 0, width = 3, phase }: { a: [number, number]; b: [numb
     tex.offset.x = -(p - Math.floor(p));
   });
   return (
-    <mesh position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z]} rotation={[0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])]}>
-      <boxGeometry args={[L, 0.3, width]} />
-      <meshStandardMaterial map={tex} roughness={0.9} />
-    </mesh>
+    <group position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, z]} rotation={[0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])]}>
+      <mesh>
+        <boxGeometry args={[L, 0.3, width]} />
+        <meshStandardMaterial map={tex} roughness={0.9} />
+      </mesh>
+      {[-L / 2, L / 2].map((x) => (
+        <mesh key={x} position={[x, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.24, 0.24, width + 0.3, 14]} />
+          <Dark />
+        </mesh>
+      ))}
+    </group>
   );
 }
 
@@ -124,10 +136,38 @@ function WashAndSort() {
   return (
     <group>
       {/* intake hopper */}
-      <mesh position={[-11, 3.2, 0]} rotation={[Math.PI, Math.PI / 4, 0]}>
-        <cylinderGeometry args={[0.9, 3, 3, 4]} />
-        <Steel />
+      <mesh position={[-11, 3.6, 0]} rotation={[Math.PI, Math.PI / 4, 0]}>
+        <cylinderGeometry args={[1.1, 3, 3, 4, 1, true]} />
+        <meshStandardMaterial color="#8d99a6" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
+      <mesh position={[-11, 8.4, 0]}>
+        <cylinderGeometry args={[1, 1, 2.4, 14, 1, true]} />
+        <meshStandardMaterial color="#8d99a6" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[-13.2, 9.3, 0]}>
+        <boxGeometry args={[4.6, 0.4, 0.4]} />
+        <Dark />
+      </mesh>
+      <mesh position={[-15.3, 4.75, 0]}>
+        <boxGeometry args={[0.4, 9.5, 0.4]} />
+        <Dark />
+      </mesh>
+      {/* raw waste drops from the feed pipe through the hopper onto the mat */}
+      <Particles
+        count={16}
+        colors={VEG}
+        update={(i, o) => {
+          const s = i / 16 + sim.beltPhase * 0.7;
+          const f = s - Math.floor(s);
+          const spread = 1 - f * 0.6;
+          o.position.set(-11 + (rnd(i, 2) - 0.5) * 1.4 * spread, lerp(8.2, HILL_A[1] + LIFT, f * f), (rnd(i, 4) - 0.5) * 1.4 * spread);
+          o.rotation.set(rnd(i, 5) * 6 + f * 5, rnd(i, 6) * 6, 0);
+          o.scale.setScalar(lineActive(sim) ? 0.7 + rnd(i, 7) * 0.7 : 0);
+        }}
+      >
+        <dodecahedronGeometry args={[0.3]} />
+        <meshStandardMaterial roughness={0.8} />
+      </Particles>
       <Belt a={[-12.5, 1.4]} b={[HILL_A[0] + 0.1, 1.4]} phase={() => sim.beltPhase} />
       {[-10, 0, 10, 20].map((x) => (
         <mesh key={x} position={[x, 0.7, 0]}>
@@ -244,16 +284,16 @@ function WashAndSort() {
         <cylinderGeometry args={[0.8, 2.5, 2.4, 4, 1, true]} />
         <meshStandardMaterial color="#8d99a6" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
-      {/* the hopper pours from above while the chamber is filling */}
+      {/* the hopper pours from above whenever the line is running */}
       <Particles
         count={30}
         colors={VEG}
         update={(i, o) => {
-          const s = i / 30 + sim.pourPhase * 0.5;
+          const s = i / 30 + sim.beltPhase * 0.5;
           const f = s - Math.floor(s);
           const top = 0.4 + sim.dryerFill * FILL_H;
           o.position.set(HOPPER_X + (rnd(i, 2) - 0.5) * 5 * f, lerp(20.1, top, f * f), (rnd(i, 4) - 0.5) * 11 * f);
-          o.scale.setScalar(sim.stage === "filling" ? 0.7 + rnd(i, 7) * 0.7 : 0);
+          o.scale.setScalar(lineActive(sim) ? 0.7 + rnd(i, 7) * 0.7 : 0);
         }}
       >
         <dodecahedronGeometry args={[0.3]} />
@@ -434,10 +474,21 @@ function Sieve() {
         <boxGeometry args={[1.6, 2.6, 3]} />
         <Steel />
       </mesh>
-      <Belt a={[81.5, 2.9]} b={[66.5, 21.6]} width={2} phase={() => -sim.sievePhase} />
-      <mesh position={[74, 6.1, 0]}>
-        <boxGeometry args={[0.4, 12, 0.4]} />
+      <Belt a={RET_A} b={RET_B} width={2} phase={() => -sim.sievePhase} />
+      {/* gantry straddling the sieve so nothing stands in the screen */}
+      {[-3.6, 3.6].map((z) => (
+        <mesh key={z} position={[75, 5.65, z]}>
+          <boxGeometry args={[0.4, 11.3, 0.4]} />
+          <Dark />
+        </mesh>
+      ))}
+      <mesh position={[75, 11.3, 0]}>
+        <boxGeometry args={[0.4, 0.4, 7.6]} />
         <Dark />
+      </mesh>
+      <mesh position={[RET_INLET_X, 20.9, 0]} rotation={[Math.PI, Math.PI / 4, 0]}>
+        <cylinderGeometry args={[0.6, 1.3, 1.2, 4, 1, true]} />
+        <meshStandardMaterial color="#8d99a6" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
       <Particles
         count={14}
@@ -445,13 +496,13 @@ function Sieve() {
           const s = i / 14 + sim.sievePhase * 0.09;
           const u = s - Math.floor(s);
           const z = (rnd(i, 2) - 0.5) * 1.4;
-          if (u < 0.12) o.position.set(lerp(78, 81.3, u / 0.12), lerp(4.1, 3.3, u / 0.12), z);
-          else if (u < 0.85) {
-            const f = (u - 0.12) / 0.73;
-            o.position.set(lerp(81.5, 66.5, f), lerp(2.9, 21.6, f) + 0.4, z);
+          if (u < 0.12) o.position.set(lerp(78, 81.3, u / 0.12), lerp(4.1, 3.2, u / 0.12), z);
+          else if (u < 0.88) {
+            const f = (u - 0.12) / 0.76;
+            o.position.set(lerp(RET_A[0], RET_B[0], f) + 0.3, lerp(RET_A[1], RET_B[1], f) + 0.4, z);
           } else {
-            const f = (u - 0.85) / 0.15;
-            o.position.set(66.3 - f * 1.5, lerp(21.6, 20.6, f), z);
+            const f = (u - 0.88) / 0.12;
+            o.position.set(lerp(RET_B[0] + 0.3, RET_INLET_X, f), RET_B[1] + 0.4 + f * 0.5 - f * f * 1.3, z * (1 - f * 0.6));
           }
           o.scale.setScalar(sieving() ? 1 : 0);
         }}
