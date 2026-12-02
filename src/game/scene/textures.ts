@@ -242,3 +242,18 @@ export const muralTexture = (kind: number) =>
       title(g, "AgroLoop powder grows tomorrow's harvest", 680, 184, 40);
     }
   });
+
+/** AgroLoop logo for the side of the delivery truck. */
+export const logoTexture = () =>
+  canvasTex(512, 256, (g, w, h) => {
+    g.fillStyle = "#f6f1e3";
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = "#2e9e4f";
+    g.fillRect(0, h - 34, w, 34);
+    leaf(g, 34, 170, 44, -0.6, "#3f8f3a");
+    leaf(g, 34, 170, 38, -1.5, "#8ccf5a");
+    title(g, "AgroLoop", 310, 132, 100, "#2e9e4f");
+    g.fillStyle = "#16301f";
+    g.font = `600 30px ${FONT}`;
+    g.fillText("vegetable waste \u2192 powder", 310, 184);
+  });

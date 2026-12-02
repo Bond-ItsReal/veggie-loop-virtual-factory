@@ -1,37 +1,95 @@
-import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
-import truckModel from "@/assets/models/truck.glb.asset.json";
 import { sim } from "../state";
+import { logoTexture } from "./textures";
 
-const TRUCK_LENGTH = 7;
+const WHEEL_R = 0.6;
+/** Six wheels: one front axle, two rear axles. Local +z is forward. */
+const WHEELS: [number, number][] = [[1.15, 2.8], [-1.15, 2.8], [1.15, -1.5], [-1.15, -1.5], [1.15, -3], [-1.15, -3]];
 
+/** Delivery truck built from simple shapes; `wheels` collects the wheel groups so the owner can spin them. */
+export function TruckModel({ color = "#2e9e4f", wheels }: { color?: string; wheels: RefObject<(THREE.Group | null)[]> }) {
+  const logo = useMemo(logoTexture, []);
+  return (
+    <group>
+      <mesh position={[0, 0.95, 0]}>
+        <boxGeometry args={[2.3, 0.4, 8]} />
+        <meshStandardMaterial color="#39424b" roughness={0.6} />
+      </mesh>
+      {/* cab */}
+      <mesh position={[0, 2.25, 2.85]}>
+        <boxGeometry args={[2.5, 2.3, 2.1]} />
+        <meshStandardMaterial color={color} roughness={0.5} />
+      </mesh>
+      <mesh position={[0, 2.75, 3.91]}>
+        <boxGeometry args={[2.2, 0.95, 0.06]} />
+        <meshStandardMaterial color="#9fd3ee" roughness={0.1} metalness={0.4} />
+      </mesh>
+      {[-1.26, 1.26].map((x) => (
+        <mesh key={x} position={[x, 2.75, 3.05]}>
+          <boxGeometry args={[0.06, 0.85, 1.2]} />
+          <meshStandardMaterial color="#9fd3ee" roughness={0.1} metalness={0.4} />
+        </mesh>
+      ))}
+      {[-0.85, 0.85].map((x) => (
+        <mesh key={x} position={[x, 1.45, 3.92]}>
+          <boxGeometry args={[0.5, 0.3, 0.08]} />
+          <meshBasicMaterial color="#fff6c8" />
+        </mesh>
+      ))}
+      <mesh position={[0, 0.95, 4]}>
+        <boxGeometry args={[2.5, 0.35, 0.25]} />
+        <meshStandardMaterial color="#1d2023" roughness={0.6} />
+      </mesh>
+      {/* cargo box with the AgroLoop logo on both sides */}
+      <mesh position={[0, 2.75, -1.3]}>
+        <boxGeometry args={[2.6, 3.2, 5.4]} />
+        <meshStandardMaterial color="#f6f1e3" roughness={0.7} />
+      </mesh>
+      {[-1, 1].map((s) => (
+        <mesh key={s} position={[s * 1.31, 2.75, -1.3]} rotation={[0, (s * Math.PI) / 2, 0]}>
+          <planeGeometry args={[5.2, 2.6]} />
+          <meshBasicMaterial map={logo} />
+        </mesh>
+      ))}
+      {WHEELS.map(([x, z], i) => (
+        <group key={i} position={[x, WHEEL_R, z]} ref={(g) => { wheels.current[i] = g; }}>
+          <mesh rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[WHEEL_R, WHEEL_R, 0.5, 12]} />
+            <meshStandardMaterial color="#1d2023" roughness={0.9} />
+          </mesh>
+          <mesh>
+            <boxGeometry args={[0.54, 0.26, 0.9]} />
+            <meshStandardMaterial color="#c9ced3" roughness={0.5} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** The one truck the player drives. */
 export function Truck() {
-  const { scene } = useGLTF(truckModel.url);
   const group = useRef<THREE.Group>(null);
   const cargo = useRef<THREE.Group>(null);
-  const model = useMemo(() => {
-    const m = scene.clone(true);
-    const box = new THREE.Box3().setFromObject(m);
-    const size = box.getSize(new THREE.Vector3());
-    m.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2);
-    const g = new THREE.Group();
-    g.add(m);
-    g.scale.setScalar(TRUCK_LENGTH / Math.max(size.x, size.z));
-    return g;
-  }, [scene]);
-  useFrame(() => {
+  const wheels = useRef<(THREE.Group | null)[]>([]);
+  useFrame((_, delta) => {
     const t = sim.truck;
-    group.current?.position.set(t.x, 0.1, t.z);
-    if (group.current) group.current.rotation.y = Math.PI / 2 - t.heading;
+    if (group.current) {
+      group.current.position.set(t.x, 0.1, t.z);
+      group.current.rotation.y = Math.PI / 2 - t.heading;
+    }
+    const spin = (t.speed / WHEEL_R) * Math.min(delta, 0.05);
+    for (const w of wheels.current) if (w) w.rotation.x += spin;
     if (cargo.current) cargo.current.visible = t.cargo > 0;
   });
   return (
     <group ref={group}>
-      <primitive object={model} />
-      <group ref={cargo} position={[0, 2.1, -1.9]}>
-        {[-0.7, 0.7].map((x) =>
+      <TruckModel wheels={wheels} />
+      {/* powder bags showing at the back while loaded */}
+      <group ref={cargo} position={[0, 1.4, -3.7]}>
+        {[-0.65, 0.65].map((x) =>
           [0, 0.5].map((y) => (
             <mesh key={`${x}-${y}`} position={[x, y, 0]}>
               <boxGeometry args={[1.2, 0.45, 1.6]} />

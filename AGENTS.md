@@ -35,3 +35,5 @@ use the editor.
 - The 3D route is `ssr: false`; canvas textures are created inside components, never at module scope. Why: the server has no DOM.
 - GLB models load through `src/assets/models/*.asset.json` pointers, credited in `CREDITS.md` there. Why: licences stay traceable.
 - Dev-only `?cam=x,y,z,yaw,pitch` places the fly camera (in `Stepper`); use it with `/tmp/verify.py` for screenshots. Why: checks need a fixed view.
+- City layout (roads, delivery points) lives in `src/game/sim/city.ts`; the 3D city, the mini-map and traffic all read it. Why: one map, no drift.
+- Trucks are drawn with `TruckModel` in `src/game/scene/Truck.tsx`; only `sim.truck` is player-driven. Why: traffic reuses the model without touching deliveries.

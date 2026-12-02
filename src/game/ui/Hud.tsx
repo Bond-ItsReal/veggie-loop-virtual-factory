@@ -1,5 +1,6 @@
 import { Camera, Flame, Footprints, Glasses, Minus, OctagonAlert, Plane, Plus, Truck } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { DELIVERY_POINTS, ROADS } from "../sim/city";
 import { SAFE_RPM, resetEstop, setTargetRpm, startFire, tripEstop, type Stage } from "../sim/factory";
 import { FIRE_SPOTS, input, sim, ui, useUI, type Mode } from "../state";
 
@@ -26,6 +27,8 @@ const snapshot = () => ({
   cargo: sim.truck.cargo,
   money: sim.truck.money,
   thanks: sim.truck.thanks > 0,
+  target: sim.truck.target,
+  thanksAt: sim.truck.thanksAt,
   speed: Math.round(Math.abs(sim.truck.speed) * 3.6),
 });
 
@@ -88,6 +91,48 @@ function HoldButton({ dir, children }: { dir: 1 | -1; children: ReactNode }) {
   );
 }
 
+/** Top-down map for truck mode: roads, delivery points and the player's truck as a turning arrow. */
+function Minimap({ target }: { target: number }) {
+  const arrow = useRef<SVGGElement>(null);
+  useEffect(() => {
+    let id = 0;
+    const tick = () => {
+      const t = sim.truck;
+      arrow.current?.setAttribute("transform", `translate(${t.x.toFixed(1)} ${t.z.toFixed(1)}) rotate(${((t.heading * 180) / Math.PI).toFixed(1)})`);
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return (
+    <div aria-label="Mini-map" className="w-48 rounded-xl border border-border bg-card/80 p-1 backdrop-blur-sm sm:w-64">
+      <svg viewBox="84 -94 300 188" className="block w-full">
+        {ROADS.map((r, i) => (
+          <line key={i} x1={r.x1} y1={r.z1} x2={r.x2} y2={r.z2} strokeWidth={8} strokeLinecap="square" className="stroke-muted-foreground" />
+        ))}
+        <rect x={86} y={-16} width={7} height={32} className="fill-foreground" />
+        <text x={96} y={-10} fontSize={13} fontWeight={700} className="fill-foreground">Factory</text>
+        {DELIVERY_POINTS.map((p, i) => (
+          <g key={p.name}>
+            {i === target && (
+              <circle cx={p.x} cy={p.z} r={9} fill="none" stroke={p.color} strokeWidth={3}>
+                <animate attributeName="r" values="8;16;8" dur="1.2s" repeatCount="indefinite" />
+              </circle>
+            )}
+            <circle cx={p.x} cy={p.z} r={i === target ? 7 : 5} fill={p.color} strokeWidth={1.5} className="stroke-card" />
+            <text x={p.x} y={p.z + (p.z < 0 ? 21 : -11)} fontSize={13} fontWeight={700} textAnchor="middle" className={i === target ? "fill-primary" : "fill-foreground"}>
+              {p.name.replace(/^City /, "")}
+            </text>
+          </g>
+        ))}
+        <g ref={arrow}>
+          <polygon points="12,0 -8,-7 -4,0 -8,7" strokeWidth={1.5} className="fill-primary stroke-primary-foreground" />
+        </g>
+      </svg>
+    </div>
+  );
+}
+
 const MODES: { id: Mode; label: string; icon: ReactNode }[] = [
   { id: "fly", label: "Fly", icon: <Plane className="h-4 w-4" /> },
   { id: "walk", label: "Walk", icon: <Footprints className="h-4 w-4" /> },
@@ -128,9 +173,9 @@ export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
         : "Emergency stop pressed — line halted"
       : STAGE_LABEL[s.stage];
   const truckHint = s.thanks
-    ? "Sold! The people say: Thank you!"
+    ? `Sold! The people at ${DELIVERY_POINTS[s.thanksAt]?.name ?? "the market"} say: Thank you!`
     : s.cargo > 0
-      ? "Follow the road to the city market and stop in the yellow ring to sell"
+      ? `Next delivery: ${DELIVERY_POINTS[s.target]?.name ?? "the market"} — follow the mini-map and stop in the yellow ring`
       : s.bags > 0
         ? "Drive into the yellow ring at the truck bay and stop to collect the bags"
         : "No bags ready yet — the factory is making more";
@@ -204,6 +249,7 @@ export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
         )}
         <div className="flex items-end justify-between">
           <Joystick />
+          {mode === "truck" && !vr && <Minimap target={s.target} />}
           {mode === "fly" && (
             <div className="flex flex-col gap-2">
               <HoldButton dir={1}>▲</HoldButton>

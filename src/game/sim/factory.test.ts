@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { DELIVERY_POINTS } from "./city";
 import {
   BAG_PRICE, DOCK, GRIND_MINUTES, MARKET, SAFE_RPM, STAGE_SECONDS, createSim, resetEstop,
   setTargetRpm, startFire, stepFactory, stepTruck, tripEstop,
@@ -69,5 +70,18 @@ describe("AgroLoop factory rules", () => {
     expect(s.truck.cargo).toBe(0);
     expect(s.truck.money).toBe(bags * BAG_PRICE);
     expect(s.truck.thanks).toBeGreaterThan(0);
+  });
+
+  it("sells at any of the five delivery points and suggests the next one", () => {
+    expect(DELIVERY_POINTS.map((p) => p.name)).toEqual(["City Veg Market", "Farm Market", "Fertilizer Shop", "Garden Nursery", "Organic Store"]);
+    const s = createSim();
+    const p = DELIVERY_POINTS[3]!;
+    Object.assign(s.truck, { x: p.x, z: p.z, speed: 0, cargo: 4 });
+    stepTruck(s, 0.05, 0, 0);
+    expect(s.truck.cargo).toBe(0);
+    expect(s.truck.money).toBe(4 * BAG_PRICE);
+    expect(s.truck.thanks).toBeGreaterThan(0);
+    expect(s.truck.thanksAt).toBe(3);
+    expect(s.truck.target).toBe(4);
   });
 });

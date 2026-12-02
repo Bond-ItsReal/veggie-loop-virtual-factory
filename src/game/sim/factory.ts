@@ -1,4 +1,5 @@
 // Pure simulation of the AgroLoop line. No React, no three.js.
+import { DELIVERY_POINTS } from "./city";
 export type Stage = "filling" | "levelling" | "heating" | "transfer" | "grinding" | "sieving";
 export const STAGES: Stage[] = ["filling", "levelling", "heating", "transfer", "grinding", "sieving"];
 /** Real seconds each stage takes on screen. */
@@ -29,7 +30,7 @@ export const MAX_BAGS_AT_DOCK = 36;
 export const FIRE_OUT_SECONDS = 6;
 
 export const DOCK = { x: 104, z: 3 };
-export const MARKET = { x: 240, z: 0 };
+export { MARKET } from "./city";
 export const LOAD_RADIUS = 7;
 export const SELL_RADIUS = 9;
 export const TRUCK_CAPACITY = 20;
@@ -73,6 +74,10 @@ export interface Sim {
     money: number;
     sales: number;
     thanks: number;
+    /** Index of the suggested next delivery point. */
+    target: number;
+    /** Index of the delivery point that last said thank you. */
+    thanksAt: number;
   };
 }
 
@@ -100,7 +105,7 @@ export function createSim(): Sim {
     sievePhase: 0,
     fire: { active: false, x: 0, z: 0, intensity: 0 },
     firesPutOut: 0,
-    truck: { x: 126, z: 0, heading: Math.PI, speed: 0, cargo: 0, money: 0, sales: 0, thanks: 0 },
+    truck: { x: 126, z: 0, heading: Math.PI, speed: 0, cargo: 0, money: 0, sales: 0, thanks: 0, target: 0, thanksAt: 0 },
   };
 }
 
@@ -204,7 +209,7 @@ export function stepTruck(s: Sim, dt: number, throttle: number, steer: number) {
   t.heading += steer * TRUCK_TURN * dt * clamp(t.speed / 8, -1, 1);
   const nx = t.x + Math.cos(t.heading) * t.speed * dt;
   const nz = t.z + Math.sin(t.heading) * t.speed * dt;
-  t.x = clamp(nx, 96, 300);
+  t.x = clamp(nx, 96, 372);
   t.z = clamp(nz, -80, 80);
   // Hitting the factory wall or the edge of the map stops the truck.
   if (t.x !== nx || t.z !== nz) t.speed = 0;
@@ -215,10 +220,14 @@ export function stepTruck(s: Sim, dt: number, throttle: number, steer: number) {
     s.bagsAtDock -= n;
     t.cargo += n;
   }
-  if (t.cargo > 0 && Math.hypot(t.x - MARKET.x, t.z - MARKET.z) < SELL_RADIUS) {
+  // Any delivery point buys the whole load; the next one in the list becomes the suggested target.
+  const at = t.cargo > 0 ? DELIVERY_POINTS.findIndex((p) => Math.hypot(t.x - p.x, t.z - p.z) < SELL_RADIUS) : -1;
+  if (at >= 0) {
     t.money += t.cargo * BAG_PRICE;
     t.cargo = 0;
     t.sales += 1;
     t.thanks = THANKS_SECONDS;
+    t.thanksAt = at;
+    t.target = (at + 1) % DELIVERY_POINTS.length;
   }
 }

@@ -97,7 +97,7 @@ function Stepper({ onReady }: { onReady: () => void }) {
       v.r.crossVectors(v.f, UP).normalize();
       const speed = mode === "walk" ? WALK_SPEED : FLY_SPEED;
       camera.position.addScaledVector(v.f, my * speed * dt).addScaledVector(v.r, mx * speed * dt);
-      camera.position.x = clamp(camera.position.x, -150, 330);
+      camera.position.x = clamp(camera.position.x, -150, 430);
       camera.position.z = clamp(camera.position.z, -200, 200);
       camera.position.y = mode === "walk" ? EYE_HEIGHT : clamp(camera.position.y + lift * FLY_LIFT * dt, 1.5, 160);
     } else if (mode === "truck") {
