@@ -27,7 +27,7 @@ const snapshot = () => ({
   cargo: sim.truck.cargo,
   money: sim.truck.money,
   thanks: sim.truck.thanks > 0,
-  target: sim.truck.target,
+  dest: sim.truck.target,
   thanksAt: sim.truck.thanksAt,
   speed: Math.round(Math.abs(sim.truck.speed) * 3.6),
 });
@@ -175,7 +175,7 @@ export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
   const truckHint = s.thanks
     ? `Sold! The people at ${DELIVERY_POINTS[s.thanksAt]?.name ?? "the market"} say: Thank you!`
     : s.cargo > 0
-      ? `Next delivery: ${DELIVERY_POINTS[s.target]?.name ?? "the market"} — follow the mini-map and stop in the yellow ring`
+      ? `Next delivery: ${DELIVERY_POINTS[s.dest]?.name ?? "the market"} — follow the mini-map and stop in the yellow ring`
       : s.bags > 0
         ? "Drive into the yellow ring at the truck bay and stop to collect the bags"
         : "No bags ready yet — the factory is making more";
@@ -249,7 +249,7 @@ export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
         )}
         <div className="flex items-end justify-between">
           <Joystick />
-          {mode === "truck" && !vr && <Minimap target={s.target} />}
+          {mode === "truck" && !vr && <Minimap target={s.dest} />}
           {mode === "fly" && (
             <div className="flex flex-col gap-2">
               <HoldButton dir={1}>▲</HoldButton>
