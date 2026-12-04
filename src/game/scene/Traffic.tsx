@@ -38,7 +38,8 @@ export function Traffic() {
       const along = k < 2 ? length * 0.35 : k < 4 ? -length * 0.2 : -length * 0.37;
       if (traffic.trucks[n]?.kind === 'car' && k >= 4) { o.scale.setScalar(0); return; }
       o.position.set(t.x + Math.cos(t.heading) * along - Math.sin(t.heading) * side * s[0] / 2, 0.6, t.z + Math.sin(t.heading) * along + Math.cos(t.heading) * side * s[0] / 2);
-      o.rotation.set(0, -t.heading, Math.PI / 2); o.rotateY("d" in t ? t.d / 0.6 : 0);
+      o.rotation.set(0, Math.PI / 2 - t.heading, 0);
+      o.rotateX(t.wheelPhase); o.rotateZ(Math.PI / 2);
     }}><cylinderGeometry args={[0.55, 0.55, 0.4, 10]} /><meshStandardMaterial color="#252b2d" roughness={1} /></Particles>
     <Particles count={haulers.length * 12} update={(i, o) => {
       const t = haulers[Math.floor(i / 12)]; if (!t || !t.loaded) { o.scale.setScalar(0); return; }

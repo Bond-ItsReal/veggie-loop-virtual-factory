@@ -7,7 +7,7 @@ import { Building } from "./scene/Building";
 import { Factory } from "./scene/Factory";
 import { Workers } from "./scene/Workers";
 import { registerScene } from "./scene/colliderCatalog";
-import { CITY } from "./sim/city";
+import { CITY, VEG_SHOP } from "./sim/city";
 import { vehicleBox, fillVehicleBox, type Body } from "./sim/collisions";
 import { stepWorkers, stepHaulers } from "./sim/agents";
 import { Truck } from "./scene/Truck";
@@ -120,7 +120,7 @@ function Stepper({ onReady }: { onReady: () => void }) {
       registerScene(scene, world);
       world.dynamic = [player.current, truckBody.current, ...trafficBodies, ...workers.map(w => w.body), ...haulers.map(h => h.body)];
       // Waste piles outside the shop are solid, but tiny loose belt particles are not.
-      world.add({ x: 190, y: 0.7, z: -60, hx: 5, hy: 0.6, hz: 1.2 });
+      world.add({ x: VEG_SHOP.x, y: 0.7, z: VEG_SHOP.z + 10, hx: 5, hy: 0.6, hz: 1.2 });
       registered.current = true;
     }
     previousHeading.current = sim.truck.heading;

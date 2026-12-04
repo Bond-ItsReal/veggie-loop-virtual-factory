@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Camera, Flame, Footprints, Glasses, Minus, OctagonAlert, Plane, Plus, Truck, Settings2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CITY, DELIVERY_POINTS, ROADS } from "../sim/city";
+import { CITY, DELIVERY_POINTS, ROADS, VEG_SHOP } from "../sim/city";
 import { SAFE_RPM, resetEstop, setTargetRpm, startFire, tripEstop, type Stage } from "../sim/factory";
 import { FIRE_SPOTS, input, sim, ui, useUI, performanceStats, type Mode } from "../state";
 
@@ -107,12 +107,16 @@ function Minimap({ target }: { target: number }) {
   }, []);
   return (
     <div aria-label="Mini-map" className="w-48 rounded-xl border border-border bg-card/80 p-1 backdrop-blur-sm sm:w-64">
-      <svg viewBox={`84 ${CITY.z0 - 28} ${CITY.x1 - 64} ${CITY.z1 - CITY.z0 + 56}`} className="block w-full">
+      <svg viewBox={`-46 ${CITY.z0 - 40} ${CITY.x1 + 94} ${CITY.z1 - CITY.z0 + 80}`} className="block w-full">
         {ROADS.map((r, i) => (
           <line key={i} x1={r.x1} y1={r.z1} x2={r.x2} y2={r.z2} strokeWidth={9} strokeLinecap="square" className="stroke-muted-foreground" />
         ))}
         <rect x={86} y={-16} width={7} height={32} className="fill-foreground" />
         <text x={96} y={-12} fontSize={17} fontWeight={700} className="fill-foreground">Factory</text>
+        <g aria-label="Vegetable shop">
+          <path d={`M${VEG_SHOP.x - 8},${VEG_SHOP.z - 3} l8,-9 8,9 v11 h-16 z`} className="fill-primary stroke-card" strokeWidth={2} />
+          <text x={VEG_SHOP.x - 12} y={VEG_SHOP.z + 27} fontSize={17} textAnchor="end" className="fill-primary">Veg Shop</text>
+        </g>
         {DELIVERY_POINTS.map((p, i) => (
           <g key={p.name}>
             {i === target && (

@@ -27,14 +27,14 @@ export function stepWorkers(workers: Worker[], world: CollisionWorld, dt: number
   }
 }
 export const HAUL_ROUTE: readonly (readonly [number, number])[] = [
-  [-24, 10], [-24, -30], [126, -30], [126, -74.5], [VEG_SHOP.x, -74.5],
-  [VEG_SHOP.x, -65.5], [126, -65.5], [117, -30], [-33, -30], [-33, 10],
+  [-24, 10], [-24, -25.5], [121.5, -25.5], [121.5, VEG_SHOP.z - 4.5], [VEG_SHOP.x, VEG_SHOP.z - 4.5],
+  [VEG_SHOP.x, VEG_SHOP.z + 4.5], [130.5, VEG_SHOP.z + 4.5], [130.5, -34.5], [-33, -34.5], [-33, 10],
 ];
-export type Hauler = { x: number; z: number; heading: number; speed: number; target: number; wait: number; loaded: boolean; trips: number; body: Body };
+export type Hauler = { x: number; z: number; heading: number; speed: number; wheelPhase: number; target: number; wait: number; loaded: boolean; trips: number; body: Body };
 export function createHaulers(): Hauler[] {
   return Array.from({ length: HAULER_COUNT }, (_, i) => {
-    const x = i === 0 ? -24 : 126, z = i === 0 ? 10 : -30;
-    return { x, z, heading: -Math.PI / 2, speed: 0, target: i === 0 ? 1 : 3, wait: i * 4, loaded: false, trips: 0, body: { ...vehicleBox(x, z, -Math.PI / 2), id: -200 - i } };
+    const x = i === 0 ? -24 : 121.5, z = i === 0 ? 10 : -25.5;
+    return { x, z, heading: -Math.PI / 2, speed: 0, wheelPhase: 0, target: i === 0 ? 1 : 3, wait: i * 4, loaded: false, trips: 0, body: { ...vehicleBox(x, z, -Math.PI / 2), id: -200 - i } };
   });
 }
 /** Independent purchasing loop: never reads or writes delivery sales or player cargo. */
@@ -54,6 +54,7 @@ export function stepHaulers(haulers: Hauler[], world: CollisionWorld, dt: number
     const ox = h.body.x, oz = h.body.z;
     world.move(h.body, dx / distance * speed * dt, 0, dz / distance * speed * dt, h.body.id);
     h.speed = Math.hypot(h.body.x - ox, h.body.z - oz) / dt;
+    h.wheelPhase += h.speed * dt / 0.6;
     h.heading = heading; h.x = h.body.x; h.z = h.body.z;
   }
 }

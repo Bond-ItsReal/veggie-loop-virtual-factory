@@ -72,10 +72,11 @@ describe("AgroLoop factory rules", () => {
     expect(s.truck.thanks).toBeGreaterThan(0);
   });
 
-  it("sells at any of the five delivery points and suggests the next one", () => {
-    expect(DELIVERY_POINTS.map((p) => p.name)).toEqual(["City Veg Market", "Farm Market", "Fertilizer Shop", "Garden Nursery", "Organic Store"]);
+  it("preserves the original five delivery points and suggests the next one", () => {
+    expect(DELIVERY_POINTS.slice(0, 5).map((p) => p.name)).toEqual(["City Veg Market", "Farm Market", "Fertilizer Shop", "Garden Nursery", "Organic Store"]);
     const s = createSim();
-    const p = DELIVERY_POINTS[3]!;
+    const p = DELIVERY_POINTS[3];
+    if (!p) throw new Error("missing nursery");
     Object.assign(s.truck, { x: p.x, z: p.z, speed: 0, cargo: 4 });
     stepTruck(s, 0.05, 0, 0);
     expect(s.truck.cargo).toBe(0);

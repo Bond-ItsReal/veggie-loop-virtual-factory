@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Current targeted fixes: open intersections and non-blocking curb corners; correct all AI wheel axles/spin; visible marked vegetable shop; connected factory/shop road and two working hauler loops; six extra reachable delivery stops and mini-map markers. 22 tests pass; desktop/phone rendering, a driven Hospital Kitchen sale and both haulers completing 9+ live-world trips checked.
 - [x] Delivery truck with 6 turning wheels and AgroLoop logo
 - [x] Bigger city: road grid, more buildings, trees, street lights
 - [x] 5 delivery points with beacons and thank-you

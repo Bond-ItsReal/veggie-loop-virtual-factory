@@ -1,7 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { AVENUES_Z, CITY, DELIVERY_POINTS, ROADS, ROAD_WIDTH, STREETS_X, VEG_SHOP, SIDEWALK_WIDTH, type DeliveryPoint, type Road } from "../sim/city";
+import { AVENUES_Z, CITY, DELIVERY_POINTS, ROADS, ROAD_WIDTH, STREETS_X, VEG_SHOP, SIDEWALK_WIDTH, STRAIGHT_ROADS, INTERSECTIONS, type DeliveryPoint, type Road } from "../sim/city";
 import { DOCK, LOAD_RADIUS, SELL_RADIUS } from "../sim/factory";
 import { sim, ui } from "../state";
 import { Particles } from "./Particles";
@@ -27,9 +27,11 @@ function layout() {
   let n = 0;
   const add = (x: number, z: number) => {
     n++;
-    if (Math.abs(x - VEG_SHOP.x) < 18 && Math.abs(z - (VEG_SHOP.z + 16)) < 18) return;
-    if (DELIVERY_POINTS.some((p) => Math.abs(x - p.x) < 16 && Math.abs(z - stallZ(p)) < 14)) return;
-    buildings.push({ x, z, w: 10 + rnd(n, 3) * 3.5, d: 10 + rnd(n, 4) * 3.5, h: 8 + rnd(n, 2) * 22 });
+    const w = 10 + rnd(n, 3) * 3.5, d = 10 + rnd(n, 4) * 3.5;
+    if (Math.abs(x - VEG_SHOP.x) < 20 && Math.abs(z - (VEG_SHOP.z + 16)) < 20) return;
+    if (DELIVERY_POINTS.some((p) => Math.abs(x - p.x) < 16 + w / 2 && Math.abs(z - stallZ(p)) < 5 + d / 2)) return;
+    if (INTERSECTIONS.some(p => Math.abs(x - p.x) < HALF + 4 + w / 2 && Math.abs(z - p.z) < HALF + 4 + d / 2)) return;
+    buildings.push({ x, z, w, d, h: 8 + rnd(n, 2) * 22 });
   };
   for (let c = 0; c < STREETS_X.length - 1; c++)
     for (let r = 0; r < AVENUES_Z.length - 1; r++) {
@@ -49,15 +51,22 @@ function layout() {
   }
   for (let z = CITY.z0 + 8; z < CITY.z1; z += 14) add(CITY.x1 + 22, z);
   for (let x = 114; x < 160; x += 12) trees.push([x, -11], [x, 11]);
-  return { buildings, trees, lamps };
+  const clear = ([x, z]: [number, number]) => !INTERSECTIONS.some(p => Math.abs(x - p.x) < HALF + 7 && Math.abs(z - p.z) < HALF + 7)
+    && !DELIVERY_POINTS.some(p => Math.abs(x - p.x) < 13 && Math.abs(z - stallZ(p)) < 7)
+    && !(Math.abs(x - VEG_SHOP.x) < 20 && Math.abs(z - VEG_SHOP.z - 16) < 20);
+  return { buildings, trees: trees.filter(clear), lamps: lamps.filter(clear) };
 }
 
 /** What is drawn: avenues in full, streets only between avenues so nothing overlaps. */
 const STRIPS: Road[] = [
   ...ROADS.filter((r) => r.z1 === r.z2),
-  ...STREETS_X.flatMap((x) =>
-    AVENUES_Z.slice(0, -1).map((z, i) => ({ x1: x, z1: z + HALF, x2: x, z2: (AVENUES_Z[i + 1] ?? z) - HALF })),
-  ),
+  ...ROADS.filter(r => r.x1 === r.x2).flatMap(r => {
+    const cuts = INTERSECTIONS.filter(p => p.x === r.x1 && p.z >= r.z1 && p.z <= r.z2).map(p => p.z).sort((a, b) => a - b);
+    const out: Road[] = []; let start = r.z1;
+    for (const z of cuts) { if (z - HALF > start) out.push({ ...r, z1: start, z2: z - HALF }); start = Math.max(start, z + HALF); }
+    if (start < r.z2) out.push({ ...r, z1: start });
+    return out;
+  }),
 ];
 
 function RoadStrip({ r, material }: { r: Road; material: THREE.Material }) {
@@ -71,10 +80,6 @@ function RoadStrip({ r, material }: { r: Road; material: THREE.Material }) {
   return (
     <group position={[(r.x1 + r.x2) / 2, 0.08, (r.z1 + r.z2) / 2]} rotation={[0, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), 0]}>
       <mesh geometry={geo} material={material} rotation={[-Math.PI / 2, 0, 0]} />
-      {[-1, 1].map((s) => <mesh key={s} userData={{ walkable: true }} position={[0, 0.07, s * (ROAD_WIDTH + SIDEWALK_WIDTH) / 2]}>
-        <boxGeometry args={[len, 0.14, SIDEWALK_WIDTH]} />
-        <meshStandardMaterial color="#b9c0c4" roughness={1} />
-      </mesh>)}
     </group>
   );
 }
@@ -117,6 +122,27 @@ export function City() {
       {STRIPS.map((r, i) => (
         <RoadStrip key={i} r={r} material={roadMat} />
       ))}
+      <Particles static count={INTERSECTIONS.length} update={(i, o) => {
+        const p = INTERSECTIONS[i]; if (!p) return;
+        o.position.set(p.x, 0.081, p.z); o.rotation.x = -Math.PI / 2;
+      }}><planeGeometry args={[ROAD_WIDTH, ROAD_WIDTH]} /><meshStandardMaterial color="#81878a" roughness={1} /></Particles>
+      {/* Curbs only on straight sections; all cross-road surfaces are open. */}
+      <group userData={{ walkable: true }}>
+        <Particles static count={STRAIGHT_ROADS.length * 2} update={(i, o) => {
+          const r = STRAIGHT_ROADS[Math.floor(i / 2)]; if (!r) return;
+          const side = i % 2 ? 1 : -1, horizontal = r.z1 === r.z2;
+          o.position.set((r.x1 + r.x2) / 2 + (horizontal ? 0 : side * (HALF + SIDEWALK_WIDTH / 2)), 0.15,
+            (r.z1 + r.z2) / 2 + (horizontal ? side * (HALF + SIDEWALK_WIDTH / 2) : 0));
+          const length = Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
+          o.scale.set(horizontal ? length : SIDEWALK_WIDTH, 0.14, horizontal ? SIDEWALK_WIDTH : length);
+        }}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#b9c0c4" roughness={1} /></Particles>
+        <Particles static count={INTERSECTIONS.length * 4} update={(i, o) => {
+          const p = INTERSECTIONS[Math.floor(i / 4)]; if (!p) return;
+          const k = i % 4, sx = k < 2 ? 1 : -1, sz = k % 2 ? -1 : 1;
+          o.position.set(p.x + sx * (HALF + SIDEWALK_WIDTH), 0.225, p.z + sz * (HALF + SIDEWALK_WIDTH));
+          o.rotation.set(-Math.PI / 2, 0, sx === 1 ? sz === 1 ? Math.PI : Math.PI / 2 : sz === 1 ? Math.PI * 1.5 : 0);
+        }}><circleGeometry args={[SIDEWALK_WIDTH, 5, 0, Math.PI / 2]} /><meshStandardMaterial color="#b9c0c4" roughness={1} /></Particles>
+      </group>
 
       <Particles
         static maxDistance={420} count={buildings.length}
@@ -227,6 +253,17 @@ export function City() {
         <mesh position={[0, 2.5, 0]}><boxGeometry args={[12, 5, 6]} /><meshStandardMaterial color="#d3e6c0" /></mesh>
         <mesh position={[0, 5.2, 0]}><boxGeometry args={[14, 0.35, 8]} /><meshStandardMaterial color="#389350" /></mesh>
         <Sign title="VEGETABLE SHOP" sub="waste collection" w={11} position={[0, 4, -3.1]} rotation={[0, Math.PI, 0]} />
+        <mesh position={[0, 3.4, -4.6]} rotation={[0.14, 0, 0]}><boxGeometry args={[13, 0.18, 4]} /><meshStandardMaterial color="#389350" roughness={1} /></mesh>
+        <Particles static count={6} update={(i, o) => o.position.set(-4 + (i % 3) * 4, 0.45, i < 3 ? -4 : -5.5)}>
+          <boxGeometry args={[2.5, 0.9, 1.2]} /><meshStandardMaterial color="#b9773b" roughness={1} />
+        </Particles>
+        <Particles static count={36} colors={LEAVES} update={(i, o) => o.position.set(-4.7 + (i % 3) * 0.7 + Math.floor(i / 6) % 3 * 4, 1, -4 + Math.floor(i / 3) % 2 * 0.4 - Math.floor(i / 18) * 1.5)}>
+          <dodecahedronGeometry args={[0.32, 0]} /><meshStandardMaterial roughness={1} />
+        </Particles>
+        <group position={[-9, 0, 0]} userData={{ decoration: true }}>
+          <mesh position={[0, 20, 0]}><cylinderGeometry args={[0.65, 0.65, 36, 8, 1, true]} /><meshBasicMaterial color="#389350" transparent opacity={0.4} depthWrite={false} side={THREE.DoubleSide} /></mesh>
+          <mesh position={[0, 39, 0]}><octahedronGeometry args={[2]} /><meshBasicMaterial color="#389350" /></mesh>
+        </group>
         <Particles count={30} colors={LEAVES} update={(i, o) => {
           o.position.set(-4 + (i % 6) * 1.6, 0.3 + Math.floor(i / 6) * 0.15, -5 - Math.floor(i / 6) * 0.35);
         }}><dodecahedronGeometry args={[0.5, 0]} /><meshStandardMaterial roughness={1} /></Particles>

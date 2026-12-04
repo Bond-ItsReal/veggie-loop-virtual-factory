@@ -28,6 +28,7 @@ export interface TrafficTruck {
   next: number;
   /** Metres driven along the current road piece. */
   d: number;
+  wheelPhase: number;
   speed: number;
   /** True when this road piece was entered by turning. */
   turned: boolean;
@@ -80,7 +81,7 @@ export function createTraffic(seed = 7, extras = 0): Traffic {
     const from = (i * 4) % NODES;
     const nb = neighbours(from);
     const to = nb[i % nb.length] ?? from;
-    const tr: TrafficTruck = { kind: i < TRAFFIC_COUNT ? "truck" : i % 4 === 0 ? "bus" : "car", from, to, next: pickNext(t, from, to), d: 0, speed: CRUISE_SPEED, turned: false, x: 0, z: 0, heading: 0 };
+    const tr: TrafficTruck = { kind: i < TRAFFIC_COUNT ? "truck" : i % 4 === 0 ? "bus" : "car", from, to, next: pickNext(t, from, to), d: 0, wheelPhase: 0, speed: CRUISE_SPEED, turned: false, x: 0, z: 0, heading: 0 };
     const p = piece(tr);
     tr.d = p.len / 2;
     tr.x = p.a.x + p.ux * tr.d + p.uz * LANE_OFFSET;
@@ -118,6 +119,7 @@ export function stepTraffic(t: Traffic, dt: number, player?: { x: number; z: num
     tr.speed = tr.speed < target ? Math.min(target, tr.speed + ACCEL * dt) : Math.max(target, tr.speed - BRAKE * dt);
 
     tr.d += tr.speed * dt;
+    tr.wheelPhase += tr.speed * dt / 0.6;
     if (tr.d >= p.len) {
       tr.d -= p.len;
       tr.turned = isTurn(tr.from, tr.to, tr.next);
