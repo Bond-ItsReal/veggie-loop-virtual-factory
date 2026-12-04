@@ -39,3 +39,8 @@ use the editor.
 - Trucks are drawn with `TruckModel` in `src/game/scene/Truck.tsx`; only `sim.truck` is player-driven. Why: traffic reuses the model without touching deliveries.
 - Traffic rules live in `src/game/sim/traffic.ts` and take only the traffic state (plus a read-only player position); `Traffic.tsx` draws them with `TruckModel lite`. Why: traffic can never change deliveries.
 - Static factory-hall parts go in `src/game/scene/Building.tsx` as instanced `Boxes` lists. Why: few draw calls on phones.
+
+- CollisionWorld in src/game/sim/collisions.ts resolves axis-swept AABBs using a static spatial grid and a small dynamic shortlist; colliderCatalog registers scene solids once before distance culling. Why: collision rules stay GPU-independent and distant city objects remain solid.
+- Workers and waste haulers use independent waypoint state in src/game/sim/agents.ts, advanced only by Stepper; batched Traffic and Workers draw their state. Why: NPCs cannot write player deliveries.
+- Dev-only window.__game exposes sim, workers, haulers, traffic, world, ui, advance(seconds), and drive(seconds,throttle,steer). Why: browser checks can reach live state without slow software-GPU waiting.
+- Cargo dimensions and cargoPosition live in src/game/sim/cargo.ts and are containment-tested. Why: rendered bags fit the cargo shell as capacity changes.

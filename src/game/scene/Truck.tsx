@@ -1,6 +1,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
+import { BAG, cargoPosition } from "../sim/cargo";
 import { TRUCK_CAPACITY } from "../sim/factory";
 import { sim } from "../state";
 import { Particles } from "./Particles";
@@ -9,14 +10,6 @@ import { logoTexture } from "./textures";
 const WHEEL_R = 0.6;
 /** Six wheels: one front axle, two rear axles. Local +z is forward. */
 const WHEELS: [number, number][] = [[1.15, 2.8], [-1.15, 2.8], [1.15, -1.5], [-1.15, -1.5], [1.15, -3], [-1.15, -3]];
-
-/** The inside of the cargo box, and the powder bags sized to fill it from the back door forwards. */
-const CARGO = { w: 2.4, h: 3, floor: 1.23, back: -3.95 };
-const ACROSS = 2;
-const LAYERS = 5;
-const GAP = 0.05;
-const BAG = { w: CARGO.w / ACROSS - 0.1, h: CARGO.h / LAYERS - 0.1, l: 0.85 };
-const PER_ROW = ACROSS * LAYERS;
 
 /** One logo picture and one wheel shape shared by every truck. */
 let shared: { logo: THREE.Texture; wheel: THREE.CylinderGeometry; tyre: THREE.MeshStandardMaterial } | undefined;
@@ -116,19 +109,14 @@ export function Truck() {
     for (const w of wheels.current) if (w) w.rotation.x += spin;
   });
   return (
-    <group ref={group}>
+    <group ref={group} userData={{ dynamic: true }}>
       <TruckModel wheels={wheels} open />
       {/* powder bags stacked inside the cargo box, one per bag on board */}
       <Particles
         count={TRUCK_CAPACITY}
         update={(i, o) => {
-          const row = Math.floor(i / PER_ROW);
-          const layer = Math.floor(i / ACROSS) % LAYERS;
-          o.position.set(
-            ((i % ACROSS) - (ACROSS - 1) / 2) * (CARGO.w / ACROSS),
-            CARGO.floor + GAP + BAG.h / 2 + layer * (BAG.h + GAP),
-            CARGO.back + GAP + BAG.l / 2 + row * (BAG.l + GAP),
-          );
+          const p = cargoPosition(i);
+          o.position.set(p.x, p.y, p.z);
           if (i >= sim.truck.cargo) o.scale.setScalar(0);
         }}
       >

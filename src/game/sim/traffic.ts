@@ -22,6 +22,7 @@ const NZ = AVENUES_Z.length;
 const NODES = STREETS_X.length * NZ;
 
 export interface TrafficTruck {
+  kind: "truck" | "car" | "bus";
   from: number;
   to: number;
   next: number;
@@ -73,13 +74,13 @@ function piece(tr: TrafficTruck) {
   return { a, len, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len };
 }
 
-export function createTraffic(seed = 7): Traffic {
+export function createTraffic(seed = 7, extras = 0): Traffic {
   const t: Traffic = { trucks: [], locks: new Array<number>(NODES).fill(-1), seed };
-  for (let i = 0; i < TRAFFIC_COUNT; i++) {
+  for (let i = 0; i < TRAFFIC_COUNT + extras; i++) {
     const from = (i * 4) % NODES;
     const nb = neighbours(from);
     const to = nb[i % nb.length] ?? from;
-    const tr: TrafficTruck = { from, to, next: pickNext(t, from, to), d: 0, speed: CRUISE_SPEED, turned: false, x: 0, z: 0, heading: 0 };
+    const tr: TrafficTruck = { kind: i < TRAFFIC_COUNT ? "truck" : i % 4 === 0 ? "bus" : "car", from, to, next: pickNext(t, from, to), d: 0, speed: CRUISE_SPEED, turned: false, x: 0, z: 0, heading: 0 };
     const p = piece(tr);
     tr.d = p.len / 2;
     tr.x = p.a.x + p.ux * tr.d + p.uz * LANE_OFFSET;

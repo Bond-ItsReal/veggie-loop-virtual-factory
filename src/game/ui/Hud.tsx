@@ -1,8 +1,9 @@
-import { Camera, Flame, Footprints, Glasses, Minus, OctagonAlert, Plane, Plus, Truck } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Camera, Flame, Footprints, Glasses, Minus, OctagonAlert, Plane, Plus, Truck, Settings2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { DELIVERY_POINTS, ROADS } from "../sim/city";
+import { CITY, DELIVERY_POINTS, ROADS } from "../sim/city";
 import { SAFE_RPM, resetEstop, setTargetRpm, startFire, tripEstop, type Stage } from "../sim/factory";
-import { FIRE_SPOTS, input, sim, ui, useUI, type Mode } from "../state";
+import { FIRE_SPOTS, input, sim, ui, useUI, performanceStats, type Mode } from "../state";
 
 const STAGE_LABEL: Record<Stage, string> = {
   filling: "Pouring waste into the drying chamber",
@@ -77,7 +78,7 @@ function Joystick() {
 function HoldButton({ dir, children }: { dir: 1 | -1; children: ReactNode }) {
   const stop = () => (input.up = 0);
   return (
-    <button
+    <Button
       type="button"
       aria-label={dir > 0 ? "Fly up" : "Fly down"}
       className="pointer-events-auto flex h-12 w-12 touch-none items-center justify-center rounded-full border-2 border-primary/70 bg-card/70 font-display text-xl text-foreground backdrop-blur-sm"
@@ -87,7 +88,7 @@ function HoldButton({ dir, children }: { dir: 1 | -1; children: ReactNode }) {
       onPointerCancel={stop}
     >
       {children}
-    </button>
+    </Button>
   );
 }
 
@@ -106,7 +107,7 @@ function Minimap({ target }: { target: number }) {
   }, []);
   return (
     <div aria-label="Mini-map" className="w-48 rounded-xl border border-border bg-card/80 p-1 backdrop-blur-sm sm:w-64">
-      <svg viewBox="84 -164 400 328" className="block w-full">
+      <svg viewBox={`84 ${CITY.z0 - 28} ${CITY.x1 - 64} ${CITY.z1 - CITY.z0 + 56}`} className="block w-full">
         {ROADS.map((r, i) => (
           <line key={i} x1={r.x1} y1={r.z1} x2={r.x2} y2={r.z2} strokeWidth={9} strokeLinecap="square" className="stroke-muted-foreground" />
         ))}
@@ -141,7 +142,8 @@ const MODES: { id: Mode; label: string; icon: ReactNode }[] = [
 ];
 
 export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
-  const { mode, vr } = useUI();
+  const { mode, vr, quality, showFps } = useUI();
+  const [settings, setSettings] = useState(false);
   const [s, setS] = useState(snapshot);
   const fireIndex = useRef(0);
   useEffect(() => {
@@ -190,18 +192,27 @@ export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
         <div className={`flex flex-wrap gap-1.5 ${vr ? "justify-center" : ""}`}>
           {!vr &&
             MODES.map((m) => (
-              <button key={m.id} type="button" className={`${chip} ${mode === m.id ? on : off}`} onClick={() => ui.set({ mode: m.id })}>
+              <Button key={m.id} type="button" className={`${chip} ${mode === m.id ? on : off}`} onClick={() => ui.set({ mode: m.id })}>
                 {m.icon}
                 {m.label}
-              </button>
+              </Button>
             ))}
+          {!vr && <Button aria-label="Settings" title="Settings" type="button" className={`${chip} ${off}`} onClick={() => setSettings(!settings)}><Settings2 className="h-4 w-4" /></Button>}
           {mode !== "ar" && (
-            <button type="button" className={`${chip} ${vr ? on : off}`} onClick={toggleVr}>
+            <Button type="button" className={`${chip} ${vr ? on : off}`} onClick={toggleVr}>
               <Glasses className="h-4 w-4" />
               {vr ? "Exit VR" : "VR split"}
-            </button>
+            </Button>
           )}
         </div>
+        {settings && !vr && <div className="pointer-events-auto w-56 rounded-lg border border-border bg-card p-3">
+          <div className="mb-3 flex items-center justify-between font-display font-bold">Settings <Button aria-label="Close settings" onClick={() => setSettings(false)}><X className="h-4 w-4" /></Button></div>
+          <label className="flex items-center justify-between text-sm">FPS <input type="checkbox" checked={showFps} onChange={e => ui.set({ showFps: e.target.checked })} /></label>
+          <fieldset className="mt-3"><legend className="mb-1 text-sm">Quality</legend>
+            <div className="flex gap-4">{(["low", "medium"] as const).map(q => <label key={q} className="flex items-center gap-1 text-sm capitalize"><input type="radio" name="quality" value={q} checked={q === quality} onChange={() => ui.set({ quality: q })} />{q}</label>)}</div>
+          </fieldset>
+        </div>}
+        {showFps && !vr && <div className="self-start rounded border border-border bg-card px-2 py-1 font-mono text-xs">{performanceStats.fps} FPS · {quality}</div>}
         {!vr && (
           <div className="max-w-sm rounded-xl border border-border bg-card/75 px-3 py-2 backdrop-blur-sm">
             <h1 className="font-display text-lg leading-none font-bold tracking-wider text-primary uppercase">AgroLoop factory</h1>
@@ -223,28 +234,28 @@ export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
       <div className="flex flex-col gap-2">
         {!vr && mode !== "truck" && (
           <div className="pointer-events-auto mx-auto flex items-center gap-2 rounded-full border border-border bg-card/75 px-2 py-1.5 backdrop-blur-sm">
-            <button type="button" aria-label="Slower" className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-secondary-foreground" onClick={() => setTargetRpm(sim, sim.targetRpm - 200)}>
+            <Button type="button" aria-label="Slower" className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-secondary-foreground" onClick={() => setTargetRpm(sim, sim.targetRpm - 200)}>
               <Minus className="h-4 w-4" />
-            </button>
+            </Button>
             <div className="w-16 text-center font-display leading-none">
               <div className={`text-lg font-bold ${s.target > SAFE_RPM ? "text-destructive" : ""}`}>{s.target}</div>
               <div className="text-[10px] text-muted-foreground uppercase">set rpm</div>
             </div>
-            <button type="button" aria-label="Faster" className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-secondary-foreground" onClick={() => setTargetRpm(sim, sim.targetRpm + 200)}>
+            <Button type="button" aria-label="Faster" className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary text-secondary-foreground" onClick={() => setTargetRpm(sim, sim.targetRpm + 200)}>
               <Plus className="h-4 w-4" />
-            </button>
-            <button type="button" className="flex h-9 items-center gap-1 rounded-full bg-secondary px-3 font-display text-sm font-semibold text-secondary-foreground uppercase" onClick={fireTest}>
+            </Button>
+            <Button type="button" className="flex h-9 items-center gap-1 rounded-full bg-secondary px-3 font-display text-sm font-semibold text-secondary-foreground uppercase" onClick={fireTest}>
               <Flame className="h-4 w-4" />
               Fire test
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
               className={`flex h-9 items-center gap-1 rounded-full px-3 font-display text-sm font-bold uppercase ${s.estop ? "bg-primary text-primary-foreground" : "bg-destructive text-destructive-foreground"}`}
               onClick={() => (sim.estop ? resetEstop(sim) : tripEstop(sim, "manual"))}
             >
               <OctagonAlert className="h-4 w-4" />
               {s.estop ? "Reset" : "E-Stop"}
-            </button>
+            </Button>
           </div>
         )}
         <div className="flex items-end justify-between">

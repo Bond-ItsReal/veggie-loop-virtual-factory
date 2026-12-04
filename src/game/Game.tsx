@@ -5,11 +5,16 @@ import * as THREE from "three";
 import { StereoEffect } from "three/examples/jsm/effects/StereoEffect.js";
 import { Building } from "./scene/Building";
 import { Factory } from "./scene/Factory";
+import { Workers } from "./scene/Workers";
+import { registerScene } from "./scene/colliderCatalog";
+import { CITY } from "./sim/city";
+import { vehicleBox, fillVehicleBox, type Body } from "./sim/collisions";
+import { stepWorkers, stepHaulers } from "./sim/agents";
 import { Truck } from "./scene/Truck";
 import { World } from "./scene/World";
 import { stepFactory, stepTruck } from "./sim/factory";
 import { stepTraffic } from "./sim/traffic";
-import { input, sim, traffic, ui, useUI } from "./state";
+import { input, sim, traffic, ui, useUI, world, workers, haulers, performanceStats } from "./state";
 import { Hud } from "./ui/Hud";
 
 const FLY_SPEED = 22;
@@ -28,7 +33,36 @@ const key = (...codes: string[]) => (codes.some((c) => input.keys.has(c)) ? 1 : 
 
 /** The one place that advances input, simulation and camera each frame. */
 function Stepper({ onReady }: { onReady: () => void }) {
-  const { camera } = useThree();
+  const { camera, scene } = useThree();
+  const registered = useRef(false);
+  const registrationFrames = useRef(0);
+  const player = useRef<Body>({ x: -8, y: 0.98, z: 13, hx: 0.35, hy: 0.9, hz: 0.35, id: -1 });
+  const truckBody = useRef<Body>({ ...vehicleBox(sim.truck.x, sim.truck.z, sim.truck.heading), id: -2 });
+  const trafficBodies = useMemo(() => traffic.trucks.map((t, i) => ({ ...vehicleBox(t.x, t.z, t.heading, t.kind === "car" ? 4.2 : t.kind === "bus" ? 9 : 8), id: -300 - i })), []);
+  const accumulator = useRef(0);
+  const trafficPrevious = useMemo(() => traffic.trucks.map(t => ({ x: t.x, z: t.z, d: t.d, speed: t.speed })), []);
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const hooks = { sim, workers, haulers, traffic, world, ui,
+      advance(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { stepFactory(sim, 0.05); stepTraffic(traffic, 0.05, sim.truck); stepHaulers(haulers, world, 0.05); stepWorkers(workers, world, 0.05, player.current); } },
+      drive(seconds: number, throttle: number, steer: number) {
+        for (let t = 0; t < seconds; t += 0.05) stepTruck(sim, 0.05, throttle, steer, resolveTruck);
+      },
+    };
+    Object.assign(window, { __game: hooks });
+    return () => { Reflect.deleteProperty(window, "__game"); };
+  }, []);
+  function resolveTruck(nx: number, nz: number, heading: number) {
+    const b = truckBody.current;
+    fillVehicleBox(b, sim.truck.x, sim.truck.z, heading);
+    if (world.blocked(b, b.id)) {
+      sim.truck.heading = previousHeading.current;
+      fillVehicleBox(b, b.x, b.z, sim.truck.heading);
+    }
+    world.move(b, nx - b.x, 0, nz - b.z, b.id);
+    return b;
+  }
+  const previousHeading = useRef(sim.truck.heading);
   const st = useRef({ yaw: 0, pitch: 0, mode: "", r: 150, ready: false });
   const v = useMemo(
     () => ({
@@ -50,9 +84,11 @@ function Stepper({ onReady }: { onReady: () => void }) {
     if (mode !== s.mode) {
       s.mode = mode;
       if (mode === "fly") {
-        camera.position.set(-30, 24, 60);
-        s.yaw = -0.95;
-        s.pitch = -0.28;
+        const aspect = camera instanceof THREE.PerspectiveCamera ? camera.aspect : 1;
+        const distance = Math.max(140, 75 / (Math.tan(Math.PI / 6) * aspect));
+        camera.position.set(37 - distance * 0.45, 40, distance * 0.89);
+        s.yaw = -0.47;
+        s.pitch = -Math.atan2(29, distance);
         // dev only: ?cam=x,y,z,yaw,pitch places the fly camera for checks
         const c = import.meta.env.DEV ? new URLSearchParams(window.location.search).get("cam")?.split(",").map(Number) : undefined;
         if (c?.length === 5 && c.every(Number.isFinite)) {
@@ -80,9 +116,34 @@ function Stepper({ onReady }: { onReady: () => void }) {
     input.lookDx = 0;
     input.lookDy = 0;
 
+    if (!registered.current && ++registrationFrames.current >= 3) {
+      registerScene(scene, world);
+      world.dynamic = [player.current, truckBody.current, ...trafficBodies, ...workers.map(w => w.body), ...haulers.map(h => h.body)];
+      // Waste piles outside the shop are solid, but tiny loose belt particles are not.
+      world.add({ x: 190, y: 0.7, z: -60, hx: 5, hy: 0.6, hz: 1.2 });
+      registered.current = true;
+    }
+    previousHeading.current = sim.truck.heading;
     stepFactory(sim, dt);
-    stepTruck(sim, dt, mode === "truck" ? my : 0, mode === "truck" ? mx : 0);
-    stepTraffic(traffic, dt, sim.truck);
+    stepTruck(sim, dt, mode === "truck" ? my : 0, mode === "truck" ? mx : 0, resolveTruck);
+    accumulator.current += dt;
+    if (accumulator.current >= 0.1) {
+      const tick = accumulator.current; accumulator.current = 0;
+      const ox = trafficPrevious;
+      traffic.trucks.forEach((t, i) => { const old = ox[i]; if (old) { old.x = t.x; old.z = t.z; old.d = t.d; old.speed = t.speed; } });
+      stepTraffic(traffic, tick, sim.truck);
+      traffic.trucks.forEach((t, i) => {
+        const b = trafficBodies[i], old = ox[i]; if (!b || !old) return;
+        if (ui.get().quality === "low" && i >= 8) { t.x = old.x; t.z = old.z; t.d = old.d; t.speed = 0; b.y = -100; return; }
+        const oldX = b.x, oldZ = b.z;
+        fillVehicleBox(b, oldX, oldZ, t.heading, t.kind === "car" ? 4.2 : t.kind === "bus" ? 9 : 8);
+        world.move(b, t.x - old.x, 0, t.z - old.z, b.id);
+        if (Math.hypot(b.x - t.x, b.z - t.z) > 0.05) { t.x = old.x; t.z = old.z; t.d = old.d; t.speed = 0; b.x = t.x; b.z = t.z; }
+        else { b.x = t.x; b.z = t.z; }
+      });
+      stepHaulers(haulers, world, tick);
+      stepWorkers(workers, world, tick, mode === "truck" ? sim.truck : player.current);
+    }
 
     if (mode === "fly" || mode === "walk") {
       if (vr && input.gyro.on) {
@@ -99,10 +160,23 @@ function Stepper({ onReady }: { onReady: () => void }) {
       if (mode === "walk") v.f.setY(0).normalize();
       v.r.crossVectors(v.f, UP).normalize();
       const speed = mode === "walk" ? WALK_SPEED : FLY_SPEED;
-      camera.position.addScaledVector(v.f, my * speed * dt).addScaledVector(v.r, mx * speed * dt);
-      camera.position.x = clamp(camera.position.x, -150, 540);
-      camera.position.z = clamp(camera.position.z, -260, 260);
-      camera.position.y = mode === "walk" ? EYE_HEIGHT : clamp(camera.position.y + lift * FLY_LIFT * dt, 1.5, 160);
+      const b = player.current;
+      b.x = camera.position.x; b.z = camera.position.z;
+      b.hy = mode === "walk" ? 0.9 : 0.35;
+      b.y = mode === "walk" ? camera.position.y - EYE_HEIGHT + b.hy : camera.position.y;
+      const dx = (v.f.x * my + v.r.x * mx) * speed * dt;
+      const dz = (v.f.z * my + v.r.z * mx) * speed * dt;
+      if (mode === "walk") {
+        const floor = world.floor(b.x + dx, b.z + dz, b.y - b.hy);
+        b.y = floor + b.hy;
+        world.move(b, dx, 0, dz, b.id);
+        camera.position.y = world.floor(b.x, b.z, floor) + EYE_HEIGHT;
+      } else {
+        world.move(b, dx, v.f.y * my * speed * dt + lift * FLY_LIFT * dt, dz, b.id);
+        camera.position.y = clamp(b.y, 0.45, 160);
+      }
+      camera.position.x = clamp(b.x, -150, CITY.x1 + 60);
+      camera.position.z = clamp(b.z, CITY.z0 - 70, CITY.z1 + 70);
     } else if (mode === "truck") {
       const t = sim.truck;
       const a = t.heading + s.yaw;
@@ -119,6 +193,7 @@ function Stepper({ onReady }: { onReady: () => void }) {
       );
       camera.lookAt(AR_CENTER);
     }
+    if (mode === "truck" || mode === "ar") player.current.y = -100;
     if (!s.ready) {
       s.ready = true;
       onReady();
@@ -128,11 +203,29 @@ function Stepper({ onReady }: { onReady: () => void }) {
 }
 
 /** Draws the frame: normal, or side-by-side for a VR phone headset. */
+/** Only a small set of nearby factory solids cast sun shadows. */
+function SunShadows() {
+  const { scene } = useThree();
+  const { quality } = useUI();
+  useEffect(() => {
+    scene.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
+      o.receiveShadow = mat instanceof THREE.MeshStandardMaterial && !mat.transparent;
+      o.castShadow = quality === "medium" && !(o instanceof THREE.InstancedMesh) && mat instanceof THREE.MeshStandardMaterial && !mat.transparent && o.geometry.type === "BoxGeometry";
+    });
+  }, [scene, quality]);
+  return null;
+}
 function Renderer() {
   const { gl, scene, camera, size } = useThree();
   const effect = useMemo(() => new StereoEffect(gl), [gl]);
   const wasVr = useRef(false);
-  useFrame(() => {
+  const frames = useRef({ seconds: 0, count: 0 });
+  useFrame((_, delta) => {
+    frames.current.seconds += delta; frames.current.count++;
+    if (frames.current.seconds >= 1) { performanceStats.fps = Math.round(frames.current.count / frames.current.seconds); frames.current.seconds = 0; frames.current.count = 0; }
+    performanceStats.calls = gl.info.render.calls; performanceStats.triangles = gl.info.render.triangles;
     const { mode, vr } = ui.get();
     scene.background = mode === "ar" ? null : SKY;
     scene.fog = mode === "ar" ? null : FOG;
@@ -152,7 +245,7 @@ function Renderer() {
 }
 
 export function Game() {
-  const { mode, vr } = useUI();
+  const { mode, vr, quality } = useUI();
   const [ready, setReady] = useState(false);
   const [camState, setCamState] = useState<"off" | "on" | "blocked">("off");
   const video = useRef<HTMLVideoElement>(null);
@@ -228,10 +321,13 @@ export function Game() {
         onPointerCancel={() => (drag.current = null)}
         onPointerLeave={() => (drag.current = null)}
       >
-        <Canvas dpr={[1, 1.5]} gl={{ alpha: true, antialias: true }} camera={{ fov: 60, near: 0.3, far: 900 }}>
+        <Canvas shadows={quality === "medium"} dpr={[1, quality === "low" ? 1 : 1.5]} gl={{ alpha: true, antialias: true }} camera={{ fov: 60, near: 0.3, far: 900 }}>
           <Stepper onReady={() => setReady(true)} />
           <hemisphereLight args={["#ffffff", "#7a8f5a", 1.1]} />
-          <directionalLight position={[60, 120, 80]} intensity={2.2} color="#fff4dc" />
+          <directionalLight position={[60, 120, 80]} intensity={2.2} color="#fff4dc" castShadow={quality === "medium"}
+            shadow-mapSize-width={512} shadow-mapSize-height={512} shadow-camera-left={-120} shadow-camera-right={120}
+            shadow-camera-top={100} shadow-camera-bottom={-100} shadow-camera-far={280} shadow-bias={-0.001} />
+          <SunShadows />
           <Environment>
             <Lightformer intensity={2.5} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} color="#ffffff" />
             <Lightformer intensity={1.2} color="#bfe0f2" position={[-6, 1, 0]} rotation-y={Math.PI / 2} scale={[20, 4, 1]} />
@@ -239,6 +335,7 @@ export function Game() {
           </Environment>
           <World />
           <Factory />
+          <Workers />
           <Building />
           <Suspense fallback={null}>
             <Truck />

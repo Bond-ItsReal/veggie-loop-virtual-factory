@@ -114,9 +114,10 @@ function Boxes({ items, children }: { items: Box[]; children: ReactNode }) {
       m.setMatrixAt(i, o.matrix);
     });
     m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
   }, [items]);
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, items.length]} frustumCulled={false}>
+    <instancedMesh ref={ref} args={[undefined, undefined, items.length]} frustumCulled={true} userData={{ solidInstances: true }}>
       <boxGeometry args={[1, 1, 1]} />
       {children}
     </instancedMesh>
@@ -130,7 +131,7 @@ function Pipe({ a, b, geometry, color }: { a: P; b: P; geometry: THREE.BufferGeo
     return { length: d.length(), quaternion: new THREE.Quaternion().setFromUnitVectors(Y_AXIS, d.clone().normalize()) };
   }, [a, b]);
   return (
-    <mesh geometry={geometry} quaternion={quaternion} scale={[1, length, 1]} position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]}>
+    <mesh userData={{ decoration: true }} geometry={geometry} quaternion={quaternion} scale={[1, length, 1]} position={[(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2]}>
       <meshStandardMaterial color={color} roughness={0.45} metalness={0.3} />
     </mesh>
   );

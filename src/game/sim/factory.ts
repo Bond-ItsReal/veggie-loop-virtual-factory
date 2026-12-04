@@ -201,7 +201,7 @@ export function stepFactory(s: Sim, dt: number) {
 }
 
 /** throttle and steer are -1..1; steer > 0 turns right. */
-export function stepTruck(s: Sim, dt: number, throttle: number, steer: number) {
+export function stepTruck(s: Sim, dt: number, throttle: number, steer: number, resolve?: (x: number, z: number, heading: number) => { x: number; z: number }) {
   const t = s.truck;
   t.speed += throttle * TRUCK_ACCEL * dt;
   t.speed *= Math.exp(-TRUCK_DRAG * dt);
@@ -209,8 +209,9 @@ export function stepTruck(s: Sim, dt: number, throttle: number, steer: number) {
   t.heading += steer * TRUCK_TURN * dt * clamp(t.speed / 8, -1, 1);
   const nx = t.x + Math.cos(t.heading) * t.speed * dt;
   const nz = t.z + Math.sin(t.heading) * t.speed * dt;
-  t.x = clamp(nx, 96, CITY.x1 + 7);
-  t.z = clamp(nz, CITY.z0 - 10, CITY.z1 + 10);
+  const resolved = resolve?.(nx, nz, t.heading);
+  t.x = clamp(resolved?.x ?? nx, -40, CITY.x1 + 30);
+  t.z = clamp(resolved?.z ?? nz, CITY.z0 - 30, CITY.z1 + 30);
   // Hitting the factory wall or the edge of the map stops the truck.
   if (t.x !== nx || t.z !== nz) t.speed = 0;
   t.thanks = Math.max(0, t.thanks - dt);

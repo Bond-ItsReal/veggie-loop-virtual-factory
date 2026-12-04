@@ -1,10 +1,12 @@
 // Pure city layout: roads and delivery points. No React, no three.js.
-export const ROAD_WIDTH = 12;
+export const ROAD_WIDTH = 18;
+export const SIDEWALK_WIDTH = 2.5;
+export const VEG_SHOP = { x: 190, z: -70 };
 export const MARKET = { x: 240, z: 0 };
 /** Avenues run along x, streets along z; together they form the city grid. */
-export const AVENUES_Z = [-140, -70, 0, 70, 140] as const;
-export const STREETS_X = [165, 215, 265, 315, 365, 415, 465] as const;
-export const CITY = { x0: 165, x1: 465, z0: -140, z1: 140 };
+export const AVENUES_Z = [-280, -210, -140, -70, 0, 70, 140, 210, 280] as const;
+export const STREETS_X = [165, 215, 265, 315, 365, 415, 465, 515, 565, 615, 665, 715, 765] as const;
+export const CITY = { x0: 165, x1: 765, z0: -280, z1: 280 };
 
 export interface Road {
   x1: number;
@@ -13,6 +15,10 @@ export interface Road {
   z2: number;
 }
 export const ROADS: Road[] = [
+  { x1: -33, z1: -30, x2: 126, z2: -30 },
+  { x1: -28.5, z1: -30, x2: -28.5, z2: 10 },
+  { x1: 126, z1: -70, x2: 126, z2: -30 },
+  { x1: 126, z1: -70, x2: 165, z2: -70 },
   { x1: 92, z1: 0, x2: CITY.x0, z2: 0 },
   ...AVENUES_Z.map((z) => ({ x1: CITY.x0, z1: z, x2: CITY.x1, z2: z })),
   ...STREETS_X.map((x) => ({ x1: x, z1: CITY.z0, x2: x, z2: CITY.z1 })),
