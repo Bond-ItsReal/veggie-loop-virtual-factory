@@ -1,5 +1,5 @@
 // Pure simulation of the AgroLoop line. No React, no three.js.
-import { DELIVERY_POINTS } from "./city";
+import { CITY, DELIVERY_POINTS } from "./city";
 export type Stage = "filling" | "levelling" | "heating" | "transfer" | "grinding" | "sieving";
 export const STAGES: Stage[] = ["filling", "levelling", "heating", "transfer", "grinding", "sieving"];
 /** Real seconds each stage takes on screen. */
@@ -209,8 +209,8 @@ export function stepTruck(s: Sim, dt: number, throttle: number, steer: number) {
   t.heading += steer * TRUCK_TURN * dt * clamp(t.speed / 8, -1, 1);
   const nx = t.x + Math.cos(t.heading) * t.speed * dt;
   const nz = t.z + Math.sin(t.heading) * t.speed * dt;
-  t.x = clamp(nx, 96, 372);
-  t.z = clamp(nz, -80, 80);
+  t.x = clamp(nx, 96, CITY.x1 + 7);
+  t.z = clamp(nz, CITY.z0 - 10, CITY.z1 + 10);
   // Hitting the factory wall or the edge of the map stops the truck.
   if (t.x !== nx || t.z !== nz) t.speed = 0;
   t.thanks = Math.max(0, t.thanks - dt);

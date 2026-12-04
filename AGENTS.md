@@ -37,3 +37,5 @@ use the editor.
 - Dev-only `?cam=x,y,z,yaw,pitch` places the fly camera (in `Stepper`); use it with `/tmp/verify.py` for screenshots. Why: checks need a fixed view.
 - City layout (roads, delivery points) lives in `src/game/sim/city.ts`; the 3D city, the mini-map and traffic all read it. Why: one map, no drift.
 - Trucks are drawn with `TruckModel` in `src/game/scene/Truck.tsx`; only `sim.truck` is player-driven. Why: traffic reuses the model without touching deliveries.
+- Traffic rules live in `src/game/sim/traffic.ts` and take only the traffic state (plus a read-only player position); `Traffic.tsx` draws them with `TruckModel lite`. Why: traffic can never change deliveries.
+- Static factory-hall parts go in `src/game/scene/Building.tsx` as instanced `Boxes` lists. Why: few draw calls on phones.

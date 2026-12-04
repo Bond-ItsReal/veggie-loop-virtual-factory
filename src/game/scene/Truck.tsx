@@ -8,9 +8,21 @@ const WHEEL_R = 0.6;
 /** Six wheels: one front axle, two rear axles. Local +z is forward. */
 const WHEELS: [number, number][] = [[1.15, 2.8], [-1.15, 2.8], [1.15, -1.5], [-1.15, -1.5], [1.15, -3], [-1.15, -3]];
 
-/** Delivery truck built from simple shapes; `wheels` collects the wheel groups so the owner can spin them. */
-export function TruckModel({ color = "#2e9e4f", wheels }: { color?: string; wheels: RefObject<(THREE.Group | null)[]> }) {
-  const logo = useMemo(logoTexture, []);
+/** One logo picture and one wheel shape shared by every truck. */
+let shared: { logo: THREE.Texture; wheel: THREE.CylinderGeometry; tyre: THREE.MeshStandardMaterial } | undefined;
+const getShared = () =>
+  (shared ??= {
+    logo: logoTexture(),
+    wheel: new THREE.CylinderGeometry(WHEEL_R, WHEEL_R, 0.5, 12),
+    tyre: new THREE.MeshStandardMaterial({ color: "#1d2023", roughness: 0.9 }),
+  });
+
+/**
+ * Delivery truck built from simple shapes; `wheels` collects the wheel groups so the owner can spin them.
+ * `lite` leaves out small details, for the traffic trucks.
+ */
+export function TruckModel({ color = "#2e9e4f", wheels, lite = false }: { color?: string; wheels: RefObject<(THREE.Group | null)[]>; lite?: boolean }) {
+  const { logo, wheel, tyre } = useMemo(getShared, []);
   return (
     <group>
       <mesh position={[0, 0.95, 0]}>
@@ -26,7 +38,7 @@ export function TruckModel({ color = "#2e9e4f", wheels }: { color?: string; whee
         <boxGeometry args={[2.2, 0.95, 0.06]} />
         <meshStandardMaterial color="#9fd3ee" roughness={0.1} metalness={0.4} />
       </mesh>
-      {[-1.26, 1.26].map((x) => (
+      {!lite && [-1.26, 1.26].map((x) => (
         <mesh key={x} position={[x, 2.75, 3.05]}>
           <boxGeometry args={[0.06, 0.85, 1.2]} />
           <meshStandardMaterial color="#9fd3ee" roughness={0.1} metalness={0.4} />
@@ -38,10 +50,12 @@ export function TruckModel({ color = "#2e9e4f", wheels }: { color?: string; whee
           <meshBasicMaterial color="#fff6c8" />
         </mesh>
       ))}
-      <mesh position={[0, 0.95, 4]}>
-        <boxGeometry args={[2.5, 0.35, 0.25]} />
-        <meshStandardMaterial color="#1d2023" roughness={0.6} />
-      </mesh>
+      {!lite && (
+        <mesh position={[0, 0.95, 4]}>
+          <boxGeometry args={[2.5, 0.35, 0.25]} />
+          <meshStandardMaterial color="#1d2023" roughness={0.6} />
+        </mesh>
+      )}
       {/* cargo box with the AgroLoop logo on both sides */}
       <mesh position={[0, 2.75, -1.3]}>
         <boxGeometry args={[2.6, 3.2, 5.4]} />
@@ -55,11 +69,8 @@ export function TruckModel({ color = "#2e9e4f", wheels }: { color?: string; whee
       ))}
       {WHEELS.map(([x, z], i) => (
         <group key={i} position={[x, WHEEL_R, z]} ref={(g) => { wheels.current[i] = g; }}>
-          <mesh rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[WHEEL_R, WHEEL_R, 0.5, 12]} />
-            <meshStandardMaterial color="#1d2023" roughness={0.9} />
-          </mesh>
-          <mesh>
+          <mesh rotation={[0, 0, Math.PI / 2]} geometry={wheel} material={tyre} />
+          <mesh visible={!lite}>
             <boxGeometry args={[0.54, 0.26, 0.9]} />
             <meshStandardMaterial color="#c9ced3" roughness={0.5} />
           </mesh>

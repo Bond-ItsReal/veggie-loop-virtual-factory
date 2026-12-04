@@ -9,7 +9,8 @@ const WALL_H = 6;
 const WALLS: [number, number, number, number][] = [
   [37, 18, 110, 0.5],
   [37, -18, 110, 0.5],
-  [-18, 0, 0.5, 36],
+  [-18, -6, 0.5, 24],
+  [-18, 16, 0.5, 4],
   [92, -12, 0.5, 12],
   [92, 8.25, 0.5, 4.5],
   [92, 15.75, 0.5, 4.5],
@@ -81,6 +82,12 @@ export function World() {
         <boxGeometry args={[0.8, 1, 13]} />
         <meshStandardMaterial color="#f2b705" roughness={0.6} />
       </mesh>
+      {/* entrance door in the west wall */}
+      <mesh position={[-18, 7.2, 10]}>
+        <boxGeometry args={[0.8, 1, 9]} />
+        <meshStandardMaterial color="#f2b705" roughness={0.6} />
+      </mesh>
+      <Sign title="ENTRANCE" sub="AgroLoop vegetable waste intake" w={8} position={[-18.5, 9, 10]} rotation={[0, -Math.PI / 2, 0]} />
       <Sign title="EXIT · TRUCK BAY" sub="AgroLoop powder dispatch" w={10} position={[92.5, 9, 0]} rotation={[0, Math.PI / 2, 0]} />
 
       {/* AgroLoop paintings on the outside of the walls */}
@@ -97,7 +104,7 @@ export function World() {
         </group>
       ))}
       {tex.murals[0] && (
-        <mesh position={[-18.3, 3.1, 0]} rotation={[0, -Math.PI / 2, 0]}>
+        <mesh position={[-18.3, 3.1, -6.5]} rotation={[0, -Math.PI / 2, 0]}>
           <planeGeometry args={[22, 5.5]} />
           <meshBasicMaterial map={tex.murals[0]} />
         </mesh>

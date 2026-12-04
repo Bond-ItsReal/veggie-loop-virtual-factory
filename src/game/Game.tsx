@@ -3,11 +3,13 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { StereoEffect } from "three/examples/jsm/effects/StereoEffect.js";
+import { Building } from "./scene/Building";
 import { Factory } from "./scene/Factory";
 import { Truck } from "./scene/Truck";
 import { World } from "./scene/World";
 import { stepFactory, stepTruck } from "./sim/factory";
-import { input, sim, ui, useUI } from "./state";
+import { stepTraffic } from "./sim/traffic";
+import { input, sim, traffic, ui, useUI } from "./state";
 import { Hud } from "./ui/Hud";
 
 const FLY_SPEED = 22;
@@ -80,6 +82,7 @@ function Stepper({ onReady }: { onReady: () => void }) {
 
     stepFactory(sim, dt);
     stepTruck(sim, dt, mode === "truck" ? my : 0, mode === "truck" ? mx : 0);
+    stepTraffic(traffic, dt, sim.truck);
 
     if (mode === "fly" || mode === "walk") {
       if (vr && input.gyro.on) {
@@ -97,8 +100,8 @@ function Stepper({ onReady }: { onReady: () => void }) {
       v.r.crossVectors(v.f, UP).normalize();
       const speed = mode === "walk" ? WALK_SPEED : FLY_SPEED;
       camera.position.addScaledVector(v.f, my * speed * dt).addScaledVector(v.r, mx * speed * dt);
-      camera.position.x = clamp(camera.position.x, -150, 430);
-      camera.position.z = clamp(camera.position.z, -200, 200);
+      camera.position.x = clamp(camera.position.x, -150, 540);
+      camera.position.z = clamp(camera.position.z, -260, 260);
       camera.position.y = mode === "walk" ? EYE_HEIGHT : clamp(camera.position.y + lift * FLY_LIFT * dt, 1.5, 160);
     } else if (mode === "truck") {
       const t = sim.truck;
@@ -236,6 +239,7 @@ export function Game() {
           </Environment>
           <World />
           <Factory />
+          <Building />
           <Suspense fallback={null}>
             <Truck />
           </Suspense>

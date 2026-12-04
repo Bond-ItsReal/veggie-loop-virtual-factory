@@ -5,6 +5,7 @@ import { AVENUES_Z, CITY, DELIVERY_POINTS, ROADS, ROAD_WIDTH, STREETS_X, type De
 import { DOCK, LOAD_RADIUS, SELL_RADIUS } from "../sim/factory";
 import { sim, ui } from "../state";
 import { Particles } from "./Particles";
+import { Traffic } from "./Traffic";
 import { Ring, Sign } from "./World";
 import { bubbleTexture, rnd, roadTexture, windowTexture } from "./textures";
 
@@ -217,6 +218,7 @@ export function City() {
         ))}
       </group>
 
+      <Traffic />
       <Ring x={DOCK.x} z={DOCK.z} r={LOAD_RADIUS} on={() => ui.get().mode === "truck" && sim.truck.cargo === 0 && sim.bagsAtDock > 0} />
     </group>
   );

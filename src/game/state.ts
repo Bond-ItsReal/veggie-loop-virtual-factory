@@ -1,11 +1,15 @@
 import { useSyncExternalStore } from "react";
 import { createSim } from "./sim/factory";
+import { createTraffic } from "./sim/traffic";
 
 export type Mode = "fly" | "walk" | "truck" | "ar";
 type UI = { mode: Mode; vr: boolean };
 
 /** Live simulation state, written only by the stepper. */
 export const sim = createSim();
+
+/** Self-driving traffic trucks, written only by the stepper. */
+export const traffic = createTraffic();
 
 /** Raw player input, written by the HUD and DOM listeners, read by the stepper. */
 export const input = {

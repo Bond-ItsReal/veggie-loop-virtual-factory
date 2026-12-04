@@ -106,12 +106,12 @@ function Minimap({ target }: { target: number }) {
   }, []);
   return (
     <div aria-label="Mini-map" className="w-48 rounded-xl border border-border bg-card/80 p-1 backdrop-blur-sm sm:w-64">
-      <svg viewBox="84 -94 300 188" className="block w-full">
+      <svg viewBox="84 -164 400 328" className="block w-full">
         {ROADS.map((r, i) => (
-          <line key={i} x1={r.x1} y1={r.z1} x2={r.x2} y2={r.z2} strokeWidth={8} strokeLinecap="square" className="stroke-muted-foreground" />
+          <line key={i} x1={r.x1} y1={r.z1} x2={r.x2} y2={r.z2} strokeWidth={9} strokeLinecap="square" className="stroke-muted-foreground" />
         ))}
         <rect x={86} y={-16} width={7} height={32} className="fill-foreground" />
-        <text x={96} y={-10} fontSize={13} fontWeight={700} className="fill-foreground">Factory</text>
+        <text x={96} y={-12} fontSize={17} fontWeight={700} className="fill-foreground">Factory</text>
         {DELIVERY_POINTS.map((p, i) => (
           <g key={p.name}>
             {i === target && (
@@ -120,7 +120,7 @@ function Minimap({ target }: { target: number }) {
               </circle>
             )}
             <circle cx={p.x} cy={p.z} r={i === target ? 7 : 5} fill={p.color} strokeWidth={1.5} className="stroke-card" />
-            <text x={p.x} y={p.z + (p.z < 0 ? 21 : -11)} fontSize={13} fontWeight={700} textAnchor="middle" className={i === target ? "fill-primary" : "fill-foreground"}>
+            <text x={p.x} y={p.z + (p.z < 0 ? 21 : -11)} fontSize={17} fontWeight={700} textAnchor="middle" className={i === target ? "fill-primary" : "fill-foreground"}>
               {p.name.replace(/^City /, "")}
             </text>
           </g>
