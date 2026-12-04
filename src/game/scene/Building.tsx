@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import * as THREE from "three";
-import { canvasTex } from "./textures";
+import { canvasTex, factorySignTexture } from "./textures";
 
 /** x, y, z, size x, size y, size z */
 type Box = [number, number, number, number, number, number];
@@ -30,6 +30,25 @@ const FRAME: Box[] = [
   [CX, MID, Z, LEN, 0.3, 0.3],
   [X0, MID, 0, 0.3, 0.3, Z * 2],
   [X1, MID, 0, 0.3, 0.3, Z * 2],
+  // roof purlins and glazing bars
+  [CX, H, -9, LEN, 0.3, 0.3],
+  [CX, H, 9, LEN, 0.3, 0.3],
+  ...[BASE + TALL / 4, BASE + (TALL * 3) / 4].flatMap((y): Box[] => [
+    [CX, y, -Z, LEN, 0.2, 0.2],
+    [CX, y, Z, LEN, 0.2, 0.2],
+    [X0, y, 0, 0.2, 0.2, Z * 2],
+    [X1, y, 0, 0.2, 0.2, Z * 2],
+  ]),
+  ...[-7, 15, 37, 59, 81].flatMap((x): Box[] => [
+    [x, MID, -Z, 0.25, TALL, 0.25],
+    [x, MID, Z, 0.25, TALL, 0.25],
+  ]),
+];
+/** Yellow safety lines painted on the floor along the walkways. */
+const LINES: Box[] = [
+  [CX, 0.07, 8, LEN - 6, 0.02, 0.25],
+  [CX, 0.07, -8, LEN - 6, 0.02, 0.25],
+  ...[-15, 27, 57, 70, 89].map((x): Box => [x, 0.07, 0, 0.25, 0.02, 16]),
 ];
 const GLASS: Box[] = [
   [CX, MID, -Z, LEN, TALL, 0.1],
@@ -53,7 +72,7 @@ const PANEL_BODIES: Box[] = PANELS.flatMap(([x, z]): Box[] => [
 const PANEL_SCREENS: Box[] = PANELS.map(([x, z]): Box => [x, 2.1, z + 0.07, 1.3, 0.7, 0.02]);
 
 /** Yellow safety railings: from x, to x, at z. */
-const RAIL_RUNS: [number, number, number][] = [[-8, 25, 5.4], [-8, 25, -5.4], [44, 82, -9.6]];
+const RAIL_RUNS: [number, number, number][] = [[-8, 10, 5.4], [-8, 25, -5.4], [44, 82, -9.6]];
 const RAILS: Box[] = RAIL_RUNS.flatMap(([a, b, z]) => {
   const out: Box[] = [
     [(a + b) / 2, 1.1, z, b - a, 0.1, 0.1],
@@ -75,6 +94,10 @@ const PIPES: [P, P, string][] = [
   [[0, 8, -17], [0, 8, -4.2], "#2f7fd1"],
   [[0, 8.3, -4.2], [0, 4.5, -4.2], "#2f7fd1"],
   [[51, 10, -17], [51, 10, -7.6], "#c9ced3"],
+  // fine powder from the sieve: to the bagging machine and to the bulk bins
+  [[76, 2, 2.2], [81, 3, 10.5], "#c9ced3"],
+  [[74, 2, -2.2], [79, 5.5, -10], "#c9ced3"],
+  [[79, 5.5, -10], [81.5, 3.6, -13.5], "#c9ced3"],
 ];
 
 /** Many boxes drawn as one object. */
@@ -115,6 +138,7 @@ function Pipe({ a, b, geometry, color }: { a: P; b: P; geometry: THREE.BufferGeo
 
 /** The factory hall around the production line: frame, see-through walls and roof, and safety details. */
 export function Building() {
+  const signTex = useMemo(factorySignTexture, []);
   const pipeGeo = useMemo(() => new THREE.CylinderGeometry(0.3, 0.3, 1, 8), []);
   const stripeMat = useMemo(() => {
     const map = canvasTex(64, 32, (g, w, h) => {
@@ -160,6 +184,17 @@ export function Building() {
       <Boxes items={PANEL_SCREENS}>
         <meshBasicMaterial color="#6ff0c0" />
       </Boxes>
+      <Boxes items={LINES}>
+        <meshBasicMaterial color="#f2c230" />
+      </Boxes>
+      <mesh position={[-3, 16, Z + 0.15]}>
+        <planeGeometry args={[24, 9]} />
+        <meshBasicMaterial map={signTex} />
+      </mesh>
+      <mesh position={[X0 - 0.15, 16, -5]} rotation={[0, -Math.PI / 2, 0]}>
+        <planeGeometry args={[20, 7.5]} />
+        <meshBasicMaterial map={signTex} />
+      </mesh>
       <Boxes items={RAILS}>
         <meshStandardMaterial color="#f2b705" roughness={0.5} />
       </Boxes>

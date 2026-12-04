@@ -16,14 +16,16 @@ const WALLS: [number, number, number, number][] = [
   [92, 15.75, 0.5, 4.5],
 ];
 
-export function Sign({ title, sub, w = 8, ...props }: {
+export function Sign({ title, sub, w = 8, n, ...props }: {
   title: string;
   sub: string;
   w?: number;
+  /** Process step number: makes a green numbered label. */
+  n?: number;
   position: [number, number, number];
   rotation?: [number, number, number];
 }) {
-  const tex = useMemo(() => signTexture(title, sub), [title, sub]);
+  const tex = useMemo(() => signTexture(title, sub, n), [title, sub, n]);
   return (
     <mesh {...props}>
       <planeGeometry args={[w, w / 4]} />

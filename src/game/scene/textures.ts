@@ -90,20 +90,32 @@ export const gridTexture = () =>
 
 const FONT = '"Barlow Condensed", "Arial Narrow", Arial, sans-serif';
 
-export const signTexture = (title: string, sub: string) =>
+/** A sign; with `n` it becomes a green numbered process label. */
+export const signTexture = (title: string, sub: string, n?: number) =>
   canvasTex(512, 128, (g, w, h) => {
-    g.fillStyle = "#143524";
+    g.fillStyle = n ? "#1f8a45" : "#143524";
     g.fillRect(0, 0, w, h);
-    g.strokeStyle = "#f2b705";
+    g.strokeStyle = n ? "#ffffff" : "#f2b705";
     g.lineWidth = 8;
     g.strokeRect(4, 4, w - 8, h - 8);
     g.textAlign = "center";
+    const left = n ? 112 : 0;
+    if (n) {
+      g.fillStyle = "#f2c230";
+      g.beginPath();
+      g.arc(64, h / 2, 44, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = "#143524";
+      g.font = `700 64px ${FONT}`;
+      g.fillText(String(n), 64, h / 2 + 22);
+    }
+    const cx = (w + left) / 2;
     g.fillStyle = "#ffffff";
     g.font = `700 50px ${FONT}`;
-    g.fillText(title, w / 2, 58, w - 30);
-    g.fillStyle = "#f2c94c";
+    g.fillText(title, cx, 58, w - left - 30);
+    g.fillStyle = n ? "#eaffd9" : "#f2c94c";
     g.font = `600 32px ${FONT}`;
-    g.fillText(sub, w / 2, 102, w - 30);
+    g.fillText(sub, cx, 102, w - left - 30);
   });
 
 export const bubbleTexture = () =>
@@ -256,4 +268,29 @@ export const logoTexture = () =>
     g.fillStyle = "#16301f";
     g.font = `600 30px ${FONT}`;
     g.fillText("vegetable waste \u2192 powder", 310, 184);
+  });
+
+/** The big AGROLOOP INDUSTRIES sign on the factory walls. */
+export const factorySignTexture = () =>
+  canvasTex(1024, 384, (g, w, h) => {
+    g.fillStyle = "#f7faf5";
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = "#1f8a45";
+    g.lineWidth = 14;
+    g.strokeRect(7, 7, w - 14, h - 14);
+    circle(g, 150, 150, 100, "#1f8a45");
+    leaf(g, 96, 190, 62, -0.7, "#ffffff");
+    leaf(g, 96, 190, 50, -1.6, "#bfe8a8");
+    g.textAlign = "center";
+    g.fillStyle = "#1f8a45";
+    g.font = `700 150px ${FONT}`;
+    g.fillText("AGROLOOP", 630, 160, 720);
+    g.fillStyle = "#3b4650";
+    g.font = `600 76px ${FONT}`;
+    g.fillText("I N D U S T R I E S", 630, 240, 700);
+    g.fillStyle = "#1f8a45";
+    g.fillRect(40, 280, w - 80, 70);
+    g.fillStyle = "#ffffff";
+    g.font = `700 46px ${FONT}`;
+    g.fillText("VEGETABLE-WASTE RECYCLING FACTORY", w / 2, 332, w - 120);
   });

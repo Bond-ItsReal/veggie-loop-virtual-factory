@@ -7,3 +7,10 @@
 - [x] 8 self-driving traffic trucks on the road grid
 - [x] Bigger city: 7 streets by 5 avenues
 - [ ] Visual polish: shadows under machines, smoother belt corner where the flat mat meets the hill (waits on the user asking)
+- [x] Factory redesign from the reference pictures: numbered green labels 1-8, 3 optical sensors + robot arm + 3 bins, cylindrical drying chamber on a green deck, green grinder motors, rotary sieve drum, final inspection, bulk bins, control room with live screen, AGROLOOP INDUSTRIES sign, yellow floor lines
+- [x] Delivery bags stacked fully inside the truck's cargo box
+- [ ] Workers: 6-8 in hard hats and hi-vis vests, walking set paths, checking panels, standing at inspection; avoid machines, stop for the player (waits on credits)
+- [ ] City 2x bigger, wider roads with lane markings and sidewalks, mini-map covers it (waits on credits)
+- [ ] Traffic: cars and buses beside the AI trucks, lanes, intersections, safe distance (waits on credits)
+- [ ] Collisions: box colliders for player, player's truck, workers, buildings, machines, walls, traffic; slide or stop (waits on credits)
+- [ ] Vegetable shop with waste piles and 2 AI trucks hauling waste from it to the hopper on a loop (waits on credits)
