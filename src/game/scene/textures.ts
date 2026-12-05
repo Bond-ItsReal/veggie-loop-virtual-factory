@@ -62,6 +62,10 @@ export const roadTexture = () =>
     g.fillRect(40, h / 2 - 4, 150, 8);
   }, true);
 
+/** Junctions share the road's asphalt, without lane lines crossing each other. */
+export const asphaltTexture = () =>
+  canvasTex(256, 256, (g, w, h) => speckle(g, w, h, "#4a4d52", ["#55585e", "#3f4246", "#5d6066"], 1500), true);
+
 export const windowTexture = () =>
   canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = "#ffffff";

@@ -188,12 +188,12 @@ export function Building() {
       <Boxes items={LINES}>
         <meshBasicMaterial color="#f2c230" />
       </Boxes>
-      <mesh position={[-3, 16, Z + 0.15]}>
-        <planeGeometry args={[24, 9]} />
+      <mesh position={[-3, 22, Z + 0.5]} userData={{ decoration: true }}>
+        <planeGeometry args={[18, 6.75]} />
         <meshBasicMaterial map={signTex} />
       </mesh>
-      <mesh position={[X0 - 0.15, 16, -5]} rotation={[0, -Math.PI / 2, 0]}>
-        <planeGeometry args={[20, 7.5]} />
+      <mesh position={[X0 - 0.5, 22, -5]} rotation={[0, -Math.PI / 2, 0]} userData={{ decoration: true }}>
+        <planeGeometry args={[16, 6]} />
         <meshBasicMaterial map={signTex} />
       </mesh>
       <Boxes items={RAILS}>

@@ -53,6 +53,8 @@ const PLASTIC_LOOP = 44;
 const RET_A: [number, number] = [81.9, 2.4];
 const RET_B: [number, number] = [68.4, 20.9];
 const RET_INLET_X = 66.9;
+// Keep the return lane beside the drum, not through its rotating screen.
+const RET_Z = 4.8;
 
 /** Places an item `d` metres along the mat: flat run, hill climb, then the tip into the top hopper. */
 function placeOnMat(d: number, z: number, o: THREE.Object3D) {
@@ -428,8 +430,14 @@ function Dryer() {
       {/* the glass cylinder with its glowing trays */}
       <mesh position={[0, (DRY_BASE + 20) / 2, 0]}>
         <cylinderGeometry args={[DRY_R, DRY_R, 20 - DRY_BASE, 28, 1, true]} />
-        <meshStandardMaterial color="#cfeaf5" transparent opacity={0.16} depthWrite={false} roughness={0.05} metalness={0.2} side={THREE.DoubleSide} />
+        <meshStandardMaterial color="#cfeaf5" transparent opacity={0.28} depthWrite={false} roughness={0.65} side={THREE.DoubleSide} />
       </mesh>
+      {CORNERS.map(([sx, sz]) => (
+        <mesh key={`${sx}-${sz}`} position={[sx * DRY_R / Math.SQRT2, (DRY_BASE + 20) / 2, sz * DRY_R / Math.SQRT2]}>
+          <boxGeometry args={[0.18, 20 - DRY_BASE, 0.18]} />
+          <Steel />
+        </mesh>
+      ))}
       <mesh position={[0, 20, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <torusGeometry args={[DRY_R, 0.22, 6, 28]} />
         <Steel />
@@ -595,12 +603,19 @@ function Sieve() {
         <Steel />
       </mesh>
       {/* oversize pieces go back up into the powdering chamber */}
-      <mesh position={[81.3, 1.6, 0]}>
+      <mesh position={[81.3, 1.6, RET_Z]}>
         <boxGeometry args={[1.6, 2.6, 3]} />
         <meshStandardMaterial color="#b5651d" roughness={0.6} />
       </mesh>
-      <Sign title="OVERSIZE" sub="back to re-grind" w={3} position={[81.3, 1.6, 1.52]} />
-      <Belt a={RET_A} b={RET_B} width={2} phase={() => -sim.sievePhase} />
+      <Sign title="OVERSIZE" sub="back to re-grind" w={3} position={[81.3, 1.6, RET_Z + 1.52]} />
+      {/* A short chute takes oversize out of the drum into the separate return lane. */}
+      <group position={[80.95, 3.25, RET_Z / 2]} rotation={[0, -Math.atan2(RET_Z, 1.9), -Math.atan2(1.7, Math.hypot(1.9, RET_Z))]}>
+        <mesh>
+          <boxGeometry args={[Math.hypot(1.9, RET_Z, 1.7), 0.16, 1.1]} />
+          <Steel />
+        </mesh>
+      </group>
+      <Belt a={RET_A} b={RET_B} z={RET_Z} width={2} phase={() => sim.sievePhase} />
       {/* gantry straddling the sieve so nothing stands in the screen */}
       {[-3.6, 3.6].map((z) => (
         <mesh key={z} position={[75, 5.65, z]}>
@@ -612,7 +627,7 @@ function Sieve() {
         <boxGeometry args={[0.4, 0.4, 7.6]} />
         <Dark />
       </mesh>
-      <mesh position={[RET_INLET_X, 20.9, 0]} rotation={[Math.PI, Math.PI / 4, 0]}>
+      <mesh position={[RET_INLET_X, 20.9, RET_Z]} rotation={[Math.PI, Math.PI / 4, 0]}>
         <cylinderGeometry args={[0.6, 1.3, 1.2, 4, 1, true]} />
         <meshStandardMaterial color="#8d99a6" metalness={0.7} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
@@ -622,13 +637,13 @@ function Sieve() {
           const s = i / 14 + sim.sievePhase * 0.09;
           const u = s - Math.floor(s);
           const z = (rnd(i, 2) - 0.5) * 1.4;
-          if (u < 0.12) o.position.set(lerp(78, 81.3, u / 0.12), lerp(4.1, 3.2, u / 0.12), z);
+          if (u < 0.12) o.position.set(lerp(80, RET_A[0], u / 0.12), lerp(4.1, RET_A[1] + 0.4, u / 0.12), lerp(0, RET_Z, u / 0.12) + z);
           else if (u < 0.88) {
             const f = (u - 0.12) / 0.76;
-            o.position.set(lerp(RET_A[0], RET_B[0], f) + 0.3, lerp(RET_A[1], RET_B[1], f) + 0.4, z);
+            o.position.set(lerp(RET_A[0], RET_B[0], f) + 0.3, lerp(RET_A[1], RET_B[1], f) + 0.4, RET_Z + z);
           } else {
             const f = (u - 0.88) / 0.12;
-            o.position.set(lerp(RET_B[0] + 0.3, RET_INLET_X, f), RET_B[1] + 0.4 + f * 0.5 - f * f * 1.3, z * (1 - f * 0.6));
+            o.position.set(lerp(RET_B[0] + 0.3, RET_INLET_X, f), RET_B[1] + 0.4 + f * 0.5 - f * f * 1.3, RET_Z + z * (1 - f * 0.6));
           }
           o.scale.setScalar(sieving() ? 1 : 0);
         }}

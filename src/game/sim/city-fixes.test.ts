@@ -1,10 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY_POINTS, INTERSECTIONS, ROAD_WIDTH, SIDEWALK_WIDTH, STRAIGHT_ROADS, VEG_SHOP, onRoad } from './city';
+import { DELIVERY_POINTS, INTERSECTIONS, ROAD_STRIPS, ROAD_WIDTH, SIDEWALK_WIDTH, STRAIGHT_ROADS, VEG_SHOP, onRoad } from './city';
 import { createHaulers, HAUL_ROUTE, stepHaulers } from './agents';
 import { CollisionWorld } from './collisions';
 import { BAG_PRICE, createSim, stepTruck } from './factory';
 
 describe('targeted city repairs', () => {
+  it('keeps road mats outside the flat junction squares', () => {
+    expect(ROAD_STRIPS.length).toBeGreaterThan(0);
+    for (const r of ROAD_STRIPS) for (const p of INTERSECTIONS) {
+      const horizontal = r.z1 === r.z2;
+      if (horizontal ? p.z !== r.z1 : p.x !== r.x1) continue;
+      const value = horizontal ? p.x : p.z;
+      const a = horizontal ? r.x1 : r.z1, b = horizontal ? r.x2 : r.z2;
+      expect(value + 9 <= a || value - 9 >= b).toBe(true);
+    }
+  });
   it('ends all straight pavements before each junction', () => {
     for (const r of STRAIGHT_ROADS) for (const p of INTERSECTIONS) {
       const horizontal = r.z1 === r.z2;

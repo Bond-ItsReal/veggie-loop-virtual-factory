@@ -51,6 +51,19 @@ export const DELIVERY_POINTS: DeliveryPoint[] = [
 export const INTERSECTIONS = ROADS.flatMap((a) => a.z1 === a.z2 ? ROADS.flatMap((b) =>
   b.x1 === b.x2 && b.x1 >= a.x1 && b.x1 <= a.x2 && a.z1 >= b.z1 && a.z1 <= b.z2
     ? [{ x: b.x1, z: a.z1 }] : []) : []);
+/** Road surfaces end at each junction edge, avoiding overlapping coplanar mats. */
+export const ROAD_STRIPS: Road[] = ROADS.flatMap((r) => {
+  const horizontal = r.z1 === r.z2;
+  const start = horizontal ? r.x1 : r.z1, end = horizontal ? r.x2 : r.z2;
+  const cuts = INTERSECTIONS.filter(p => horizontal ? p.z === r.z1 && p.x >= start && p.x <= end : p.x === r.x1 && p.z >= start && p.z <= end)
+    .map(p => horizontal ? p.x : p.z).sort((a, b) => a - b);
+  const out: Road[] = [];
+  let cursor = start;
+  const add = (a: number, b: number) => { if (b > a) out.push(horizontal ? { x1: a, z1: r.z1, x2: b, z2: r.z2 } : { x1: r.x1, z1: a, x2: r.x2, z2: b }); };
+  for (const cut of cuts) { add(cursor, Math.max(start, cut - ROAD_WIDTH / 2)); cursor = Math.max(cursor, cut + ROAD_WIDTH / 2); }
+  add(cursor, end);
+  return out;
+});
 export const STRAIGHT_ROADS: Road[] = ROADS.flatMap((r) => {
   const horizontal = r.z1 === r.z2;
   const start = horizontal ? r.x1 : r.z1, end = horizontal ? r.x2 : r.z2;

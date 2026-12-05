@@ -1,13 +1,13 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { AVENUES_Z, CITY, DELIVERY_POINTS, ROADS, ROAD_WIDTH, STREETS_X, VEG_SHOP, SIDEWALK_WIDTH, STRAIGHT_ROADS, INTERSECTIONS, type DeliveryPoint, type Road } from "../sim/city";
+import { AVENUES_Z, CITY, DELIVERY_POINTS, ROAD_STRIPS, ROAD_WIDTH, STREETS_X, VEG_SHOP, SIDEWALK_WIDTH, STRAIGHT_ROADS, INTERSECTIONS, type DeliveryPoint, type Road } from "../sim/city";
 import { DOCK, LOAD_RADIUS, SELL_RADIUS } from "../sim/factory";
 import { sim, ui } from "../state";
 import { Particles } from "./Particles";
 import { Traffic } from "./Traffic";
 import { Ring, Sign } from "./World";
-import { bubbleTexture, rnd, roadTexture, windowTexture } from "./textures";
+import { asphaltTexture, bubbleTexture, rnd, roadTexture, windowTexture } from "./textures";
 
 const BUILDING_COLORS = ["#f3c9a5", "#c9dff0", "#f2e2a0", "#d8c4e8", "#bfe3c8", "#f0b9b0", "#e9e4d8"];
 const SHIRTS = ["#e03c31", "#2f7fd1", "#f2b705", "#3f8f3a", "#8e44ad", "#f08a24"];
@@ -57,18 +57,6 @@ function layout() {
   return { buildings, trees: trees.filter(clear), lamps: lamps.filter(clear) };
 }
 
-/** What is drawn: avenues in full, streets only between avenues so nothing overlaps. */
-const STRIPS: Road[] = [
-  ...ROADS.filter((r) => r.z1 === r.z2),
-  ...ROADS.filter(r => r.x1 === r.x2).flatMap(r => {
-    const cuts = INTERSECTIONS.filter(p => p.x === r.x1 && p.z >= r.z1 && p.z <= r.z2).map(p => p.z).sort((a, b) => a - b);
-    const out: Road[] = []; let start = r.z1;
-    for (const z of cuts) { if (z - HALF > start) out.push({ ...r, z1: start, z2: z - HALF }); start = Math.max(start, z + HALF); }
-    if (start < r.z2) out.push({ ...r, z1: start });
-    return out;
-  }),
-];
-
 function RoadStrip({ r, material }: { r: Road; material: THREE.Material }) {
   const len = Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
   const geo = useMemo(() => {
@@ -100,6 +88,7 @@ export function City() {
   const { buildings, trees, lamps } = useMemo(layout, []);
   const tex = useMemo(() => ({ windows: windowTexture(), bubble: bubbleTexture() }), []);
   const roadMat = useMemo(() => new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.9 }), []);
+  const asphalt = useMemo(asphaltTexture, []);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
@@ -119,13 +108,13 @@ export function City() {
 
   return (
     <group>
-      {STRIPS.map((r, i) => (
+      {ROAD_STRIPS.map((r, i) => (
         <RoadStrip key={i} r={r} material={roadMat} />
       ))}
       <Particles static count={INTERSECTIONS.length} update={(i, o) => {
         const p = INTERSECTIONS[i]; if (!p) return;
-        o.position.set(p.x, 0.081, p.z); o.rotation.x = -Math.PI / 2;
-      }}><planeGeometry args={[ROAD_WIDTH, ROAD_WIDTH]} /><meshStandardMaterial color="#81878a" roughness={1} /></Particles>
+        o.position.set(p.x, 0.08, p.z); o.rotation.x = -Math.PI / 2;
+      }}><planeGeometry args={[ROAD_WIDTH, ROAD_WIDTH]} /><meshStandardMaterial map={asphalt} roughness={0.9} /></Particles>
       {/* Curbs only on straight sections; all cross-road surfaces are open. */}
       <group userData={{ walkable: true }}>
         <Particles static count={STRAIGHT_ROADS.length * 2} update={(i, o) => {

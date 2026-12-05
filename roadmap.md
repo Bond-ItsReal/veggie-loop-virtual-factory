@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Screenshot cleanup: clear factory sign mounts, visible dryer enclosure, consistent flat junction asphalt, and oversize-return belt clear of the sieve. Desktop/mobile views checked; 23 tests passed, production completed a cycle, a driven 6-bag delivery paid ₹1500 with thanks, and both live-world haulers completed 10 round trips.
 - [x] Current targeted fixes: open intersections and non-blocking curb corners; correct all AI wheel axles/spin; visible marked vegetable shop; connected factory/shop road and two working hauler loops; six extra reachable delivery stops and mini-map markers. 22 tests pass; desktop/phone rendering, a driven Hospital Kitchen sale and both haulers completing 9+ live-world trips checked.
 - [x] Delivery truck with 6 turning wheels and AgroLoop logo
 - [x] Bigger city: road grid, more buildings, trees, street lights
@@ -19,5 +20,5 @@
 - [x] Performance controls: 60 FPS desktop / 30 FPS mobile, nearby spatial collision queries, shared/instanced repeated assets, far detail reduction/culling and throttled AI, no loop allocations/heavy textures/post-processing/glass refraction, sun-only small shadows, pixel ratio ≤1.5; FPS toggle and Low/Medium settings, Low with fewer vehicles/no shadows; FPS targets require real-device measurement
 
 - [ ] Verify steady 60 FPS desktop / 30 FPS mobile on real hardware (sandbox uses software WebGL; requires user device)
-- [ ] Far-away traffic throttling and remaining animation allocation reduction (not completed in this credit-limited pass)
-- [ ] Full delivery through live traffic and full waste-hauler round trip in rendered city (unit loops pass; live full-route verification not completed)
+- [ ] Far-away traffic throttling and remaining animation allocation reduction (deferred optimization, outside the screenshot cleanup)
+- [x] Full delivery through live traffic and full waste-hauler round trip in rendered city (driven City Veg Market sale and 10 live-world trips per hauler verified)
