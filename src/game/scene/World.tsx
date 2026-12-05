@@ -2,6 +2,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { ui } from "../state";
+import { RIVER, LAYER_Y } from "../sim/city";
 import { City } from "./City";
 import { concreteTexture, grassTexture, muralTexture, signTexture } from "./textures";
 
@@ -113,10 +114,14 @@ export function World() {
       )}
 
       <group ref={outdoor}>
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[100, 0, 0]}>
-          <planeGeometry args={[1200, 1200]} />
-          <meshStandardMaterial map={tex.grass} roughness={1} envMapIntensity={0.25} color="#cfd8c4" />
-        </mesh>
+        {/* Leave the river footprint open instead of drawing grass over its water. */}
+        {[
+          {x:(-500+RIVER.x-RIVER.width/2)/2,z:0,w:RIVER.x-RIVER.width/2+500,d:1200},
+          {x:(RIVER.x+RIVER.width/2+1300)/2,z:0,w:1300-RIVER.x-RIVER.width/2,d:1200},
+          {x:RIVER.x,z:-465,w:RIVER.width,d:270}, {x:RIVER.x,z:465,w:RIVER.width,d:270},
+        ].map((p,i)=><mesh key={i} rotation={[-Math.PI/2,0,0]} position={[p.x,LAYER_Y.ground,p.z]}>
+          <planeGeometry args={[p.w,p.d]} /><meshStandardMaterial map={tex.grass} roughness={1} envMapIntensity={0.25} color="#cfd8c4" />
+        </mesh>)}
         <City />
       </group>
     </group>

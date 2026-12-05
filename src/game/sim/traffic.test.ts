@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { AVENUES_Z, ROAD_WIDTH, STREETS_X } from "./city";
+import { onRoad } from "./city";
 import { TRAFFIC_COUNT, TURN_SPEED, createTraffic, stepTraffic } from "./traffic";
 
 const DT = 0.05;
-const near = (v: number, list: readonly number[]) => list.some((r) => Math.abs(v - r) <= ROAD_WIDTH / 2);
 
 describe("traffic trucks", () => {
   it("has 8 trucks that keep moving and stay on the roads", () => {
@@ -14,7 +13,7 @@ describe("traffic trucks", () => {
     for (let i = 0; i < 600 / DT; i++) {
       stepTraffic(t, DT);
       t.trucks.forEach((tr, k) => {
-        expect(near(tr.x, STREETS_X) || near(tr.z, AVENUES_Z)).toBe(true);
+        expect(onRoad(tr.x, tr.z)).toBe(true);
         moved[k] = Math.max(moved[k] ?? 0, Math.hypot(tr.x - (start[k]?.x ?? 0), tr.z - (start[k]?.z ?? 0)));
       });
     }
@@ -43,8 +42,9 @@ describe("traffic trucks", () => {
       stepTraffic(t, DT);
       for (let a = 0; a < TRAFFIC_COUNT; a++)
         for (let b = a + 1; b < TRAFFIC_COUNT; b++) {
-          const p = t.trucks[a]!;
-          const q = t.trucks[b]!;
+          const p = t.trucks[a];
+          const q = t.trucks[b];
+          if(!p||!q)throw new Error("Missing traffic truck");
           closest = Math.min(closest, Math.hypot(p.x - q.x, p.z - q.z));
         }
     }
@@ -53,7 +53,8 @@ describe("traffic trucks", () => {
 
   it("brakes behind the player's truck", () => {
     const t = createTraffic();
-    const tr = t.trucks[0]!;
+    const tr = t.trucks[0];
+    if(!tr)throw new Error("Missing traffic truck");
     const player = { x: tr.x + Math.cos(tr.heading) * 10, z: tr.z + Math.sin(tr.heading) * 10 };
     for (let i = 0; i < 40; i++) stepTraffic(t, DT, player);
     expect(tr.speed).toBe(0);

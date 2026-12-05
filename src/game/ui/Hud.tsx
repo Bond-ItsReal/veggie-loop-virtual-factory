@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Camera, Flame, Footprints, Glasses, Minus, OctagonAlert, Plane, Plus, Truck, Settings2, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CITY, DELIVERY_POINTS, ROADS, VEG_SHOP } from "../sim/city";
+import { CITY, DELIVERY_POINTS, ROADS, VEG_SHOP, RIVER, ROUNDABOUTS, PARKS, LANDMARKS } from "../sim/city";
 import { SAFE_RPM, resetEstop, setTargetRpm, startFire, tripEstop, type Stage } from "../sim/factory";
 import { FIRE_SPOTS, input, sim, ui, useUI, performanceStats, type Mode } from "../state";
 
@@ -108,9 +108,13 @@ function Minimap({ target }: { target: number }) {
   return (
     <div aria-label="Mini-map" className="w-48 rounded-xl border border-border bg-card/80 p-1 backdrop-blur-sm sm:w-64">
       <svg viewBox={`-46 ${CITY.z0 - 40} ${CITY.x1 + 94} ${CITY.z1 - CITY.z0 + 80}`} className="block w-full">
+        <rect x={RIVER.x-RIVER.width/2} y={RIVER.z0} width={RIVER.width} height={RIVER.z1-RIVER.z0} className="fill-primary/30" />
+        {PARKS.map((p,i)=><circle key={`park-${i}`} cx={p.x} cy={p.z} r={p.radius} className="fill-primary/20" />)}
         {ROADS.map((r, i) => (
-          <line key={i} x1={r.x1} y1={r.z1} x2={r.x2} y2={r.z2} strokeWidth={9} strokeLinecap="square" className="stroke-muted-foreground" />
+          <line key={i} x1={r.x1} y1={r.z1} x2={r.x2} y2={r.z2} strokeWidth={r.width*0.5} strokeLinecap="round" className="stroke-muted-foreground" />
         ))}
+        {ROUNDABOUTS.map((p,i)=><circle key={`round-${i}`} cx={p.x} cy={p.z} r={p.radius-10} className="fill-primary/40" />)}
+        {LANDMARKS.map(p=><rect key={p.name} x={p.x-4} y={p.z-4} width={8} height={8} className="fill-foreground" />)}
         <rect x={86} y={-16} width={7} height={32} className="fill-foreground" />
         <text x={96} y={-12} fontSize={17} fontWeight={700} className="fill-foreground">Factory</text>
         <g aria-label="Vegetable shop">

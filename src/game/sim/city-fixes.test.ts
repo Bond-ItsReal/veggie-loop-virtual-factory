@@ -1,28 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY_POINTS, INTERSECTIONS, LAYER_Y, ROAD_MARKS, ROAD_STRIPS, ROAD_WIDTH, SIDEWALK_WIDTH, STRAIGHT_ROADS, VEG_SHOP, onRoad } from './city';
+import { DELIVERY_POINTS, INTERSECTIONS, LAYER_Y, ROAD_MARKS, ROAD_NODES, ROADS, ROUNDABOUTS, PARKS, inRiver, deliveryBuilding, VEG_SHOP, onRoad } from './city';
 import { createHaulers, HAUL_ROUTE, stepHaulers } from './agents';
 import { CollisionWorld } from './collisions';
 import { BAG_PRICE, createSim, stepTruck } from './factory';
 
 describe('targeted city repairs', () => {
-  it('keeps road mats outside the flat junction squares', () => {
-    expect(ROAD_STRIPS.length).toBeGreaterThan(0);
-    for (const r of ROAD_STRIPS) for (const p of INTERSECTIONS) {
-      const horizontal = r.z1 === r.z2;
-      if (horizontal ? p.z !== r.z1 : p.x !== r.x1) continue;
-      const value = horizontal ? p.x : p.z;
-      const a = horizontal ? r.x1 : r.z1, b = horizontal ? r.x2 : r.z2;
-      expect(value + 9 <= a || value - 9 >= b).toBe(true);
-    }
-  });
-  it('ends all straight pavements before each junction', () => {
-    for (const r of STRAIGHT_ROADS) for (const p of INTERSECTIONS) {
-      const horizontal = r.z1 === r.z2;
-      if (horizontal ? p.z !== r.z1 : p.x !== r.x1) continue;
-      const value = horizontal ? p.x : p.z;
-      const a = horizontal ? r.x1 : r.z1, b = horizontal ? r.x2 : r.z2;
-      expect(value + ROAD_WIDTH / 2 + SIDEWALK_WIDTH <= a || value - ROAD_WIDTH / 2 - SIDEWALK_WIDTH >= b).toBe(true);
-    }
+  it('connects every avenue, roundabout and ring-road node to the factory', () => {
+    const seen=new Set([0]),queue=[0];
+    while(queue.length){const n=queue.pop();if(n===undefined)break;for(const neighbour of ROAD_NODES[n]?.neighbours??[])
+      if(!seen.has(neighbour)){seen.add(neighbour);queue.push(neighbour);}}
+    expect(seen.size).toBe(ROAD_NODES.length);
+    expect(ROUNDABOUTS).toHaveLength(3);
+    expect(new Set(ROADS.map(r=>r.width)).size).toBeGreaterThanOrEqual(3);
+    expect(ROADS.some(r=>r.x1!==r.x2&&r.z1!==r.z2)).toBe(true);
   });
   it('connects the factory exit and edge shop to the road network', () => {
     expect(VEG_SHOP.x).toBeLessThan(165);
@@ -47,8 +37,8 @@ describe('targeted city repairs', () => {
     expect(haulers.every(h => h.trips >= 2 && h.wheelPhase > 0)).toBe(true);
   });
   it('adds six distinct reachable destinations with sales, thanks and next-target highlighting', () => {
-    expect(DELIVERY_POINTS).toHaveLength(11);
-    const added = DELIVERY_POINTS.slice(5);
+    expect(DELIVERY_POINTS).toHaveLength(16);
+    const added = DELIVERY_POINTS.slice(5,11);
     expect(added.map(p => p.name)).toEqual(['Hotel', 'Hospital Kitchen', 'School Canteen', 'Restaurant Row', 'Community Garden', 'Supermarket']);
     for (const [offset, p] of added.entries()) {
       expect(onRoad(p.x, p.z)).toBe(true);
@@ -57,7 +47,7 @@ describe('targeted city repairs', () => {
       expect(s.truck.money).toBe(2 * BAG_PRICE);
       expect(s.truck.thanks).toBeGreaterThan(0);
       expect(s.truck.thanksAt).toBe(offset + 5);
-      expect(s.truck.target).toBe((offset + 6) % 11);
+      expect(s.truck.target).toBe((offset + 6) % 16);
     }
   });
   it('has one junction per crossing and a separate height for every flat layer', () => {
@@ -69,9 +59,23 @@ describe('targeted city repairs', () => {
   });
   it('keeps every painted line out of the junction squares', () => {
     const marks = [...ROAD_MARKS.white, ...ROAD_MARKS.yellow];
-    expect(ROAD_MARKS.yellow.length).toBeGreaterThan(100);
+    expect(ROAD_MARKS.yellow.length).toBeGreaterThan(40);
     const inside = marks.filter(m => INTERSECTIONS.some(p =>
-      Math.abs(m.x - p.x) - m.w / 2 < ROAD_WIDTH / 2 && Math.abs(m.z - p.z) - m.d / 2 < ROAD_WIDTH / 2));
+      Math.hypot(m.x-p.x,m.z-p.z)<12));
     expect(inside).toEqual([]);
+  });
+  it('adds exactly five district destinations, all reachable and clear of river and islands', () => {
+    const added=DELIVERY_POINTS.slice(11);
+    expect(added.map(p=>p.name)).toEqual(['Cafe Terrace','Riverside Hotel','City Hospital Kitchen','University Canteen','Train Station Kiosk']);
+    for(const p of DELIVERY_POINTS){
+      expect(onRoad(p.x,p.z)).toBe(true);expect(inRiver(p.x,p.z)).toBe(false);
+      const b=deliveryBuilding(p);expect(inRiver(b.x,b.z)).toBe(false);
+      expect(ROUNDABOUTS.some(c=>Math.hypot(b.x-c.x,b.z-c.z)<c.radius-9)).toBe(false);
+      const s=createSim();Object.assign(s.truck,{x:p.x,z:p.z,cargo:2});stepTruck(s,0.05,0,0);
+      expect(s.truck.money).toBe(2*BAG_PRICE);expect(s.truck.thanks).toBeGreaterThan(0);
+    }
+  });
+  it('keeps every park away from drivable asphalt', () => {
+    for(const p of PARKS) expect(onRoad(p.x,p.z)).toBe(false);
   });
 });

@@ -1,11 +1,13 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { AVENUES_Z, CITY, DELIVERY_POINTS, ROAD_STRIPS, ROAD_WIDTH, STREETS_X, VEG_SHOP, SIDEWALK_WIDTH, STRAIGHT_ROADS, INTERSECTIONS, LAYER_Y, ROAD_MARKS, type DeliveryPoint, type Mark } from "../sim/city";
+import { CITY, DELIVERY_POINTS, ROADS, VEG_SHOP, LAYER_Y, ROAD_MARKS, segmentDistance, deliveryBuilding, inReserved, type DeliveryPoint, type Mark } from "../sim/city";
 import { DOCK, LOAD_RADIUS, SELL_RADIUS } from "../sim/factory";
 import { sim, ui } from "../state";
 import { Particles } from "./Particles";
 import { Traffic } from "./Traffic";
+import { citySurfaces } from "./citySurfaces";
+import { CityLandmarks } from "./CityLandmarks";
 import { Ring, Sign } from "./World";
 import { bubbleTexture, rnd, windowTexture } from "./textures";
 
@@ -13,54 +15,35 @@ const BUILDING_COLORS = ["#f3c9a5", "#c9dff0", "#f2e2a0", "#d8c4e8", "#bfe3c8", 
 const SHIRTS = ["#e03c31", "#2f7fd1", "#f2b705", "#3f8f3a", "#8e44ad", "#f08a24"];
 const LEAVES = ["#3f8f3a", "#4c9a2a", "#2f7a35"];
 const PER_SHOP = 8;
-const STALL_OFFSET = 14;
-const HALF = ROAD_WIDTH / 2;
-const stallZ = (p: DeliveryPoint) => p.z + p.side * STALL_OFFSET;
-
-type Box = { x: number; z: number; w: number; d: number; h: number };
-
-/** Buildings, trees and street lights, placed once around the road grid. */
+type Box = { x: number; z: number; w: number; d: number; h: number; angle: number };
+/** District-height buildings and avenue trees are placed outside buffered road footprints. */
 function layout() {
-  const buildings: Box[] = [];
-  const trees: [number, number][] = [];
-  const lamps: [number, number][] = [];
-  let n = 0;
-  const add = (x: number, z: number) => {
-    n++;
-    const w = 10 + rnd(n, 3) * 3.5, d = 10 + rnd(n, 4) * 3.5;
-    if (Math.abs(x - VEG_SHOP.x) < 20 && Math.abs(z - (VEG_SHOP.z + 16)) < 20) return;
-    if (DELIVERY_POINTS.some((p) => Math.abs(x - p.x) < 16 + w / 2 && Math.abs(z - stallZ(p)) < 5 + d / 2)) return;
-    if (INTERSECTIONS.some(p => Math.abs(x - p.x) < HALF + 4 + w / 2 && Math.abs(z - p.z) < HALF + 4 + d / 2)) return;
-    buildings.push({ x, z, w, d, h: 8 + rnd(n, 2) * 22 });
-  };
-  for (let c = 0; c < STREETS_X.length - 1; c++)
-    for (let r = 0; r < AVENUES_Z.length - 1; r++) {
-      const cx = ((STREETS_X[c] ?? 0) + (STREETS_X[c + 1] ?? 0)) / 2;
-      const cz = ((AVENUES_Z[r] ?? 0) + (AVENUES_Z[r + 1] ?? 0)) / 2;
-      for (const sx of [-8, 8]) {
-        for (const sz of [-17, 0, 17]) add(cx + sx, cz + sz);
-        for (const s of [-1, 1]) {
-          trees.push([cx + sx * 1.35, cz + s * 23]);
-          lamps.push([cx + sx * 1.5, cz + s * 23]);
-        }
-      }
-    }
-  for (let x = CITY.x0 + 8; x < CITY.x1; x += 14) {
-    add(x, CITY.z0 - 22);
-    add(x, CITY.z1 + 22);
+  const buildings: Box[] = [], trees: [number,number][] = [], lamps: [number,number][] = [];
+  const clear=(x:number,z:number,pad:number)=>!inReserved(x,z,pad)&&!ROADS.some(r=>segmentDistance(x,z,r)<r.width/2+pad+3)
+    &&!DELIVERY_POINTS.some(p=>{const b=deliveryBuilding(p);return Math.hypot(x-b.x,z-b.z)<pad+14;})
+    &&!(Math.abs(x-VEG_SHOP.x)<25+pad&&Math.abs(z-VEG_SHOP.z-16)<25+pad);
+  let n=0;
+  for(let x=CITY.x0+18;x<CITY.x1+25;x+=24)for(let z=CITY.z0-12;z<CITY.z1+25;z+=24){
+    const i=n++, px=x+(rnd(i,1)-0.5)*13,pz=z+(rnd(i,2)-0.5)*13;
+    const w=11+rnd(i,3)*7,d=10+rnd(i,4)*6,pad=Math.hypot(w,d)/2;
+    if(!clear(px,pz,pad))continue;
+    const centre=Math.hypot(px-460,(pz-10)*0.8),h=centre<150?20+rnd(i,5)*27:centre<240?13+rnd(i,5)*15:6+rnd(i,5)*10;
+    const road=ROADS.reduce((a,b)=>segmentDistance(px,pz,b)<segmentDistance(px,pz,a)?b:a,ROADS[0]??{x1:0,z1:0,x2:1,z2:0,width:18});
+    buildings.push({x:px,z:pz,w,d,h,angle:Math.atan2(road.z2-road.z1,road.x2-road.x1)});
   }
-  for (let z = CITY.z0 + 8; z < CITY.z1; z += 14) add(CITY.x1 + 22, z);
-  for (let x = 114; x < 160; x += 12) trees.push([x, -11], [x, 11]);
-  const clear = ([x, z]: [number, number]) => !INTERSECTIONS.some(p => Math.abs(x - p.x) < HALF + 7 && Math.abs(z - p.z) < HALF + 7)
-    && !DELIVERY_POINTS.some(p => Math.abs(x - p.x) < 13 && Math.abs(z - stallZ(p)) < 7)
-    && !(Math.abs(x - VEG_SHOP.x) < 20 && Math.abs(z - VEG_SHOP.z - 16) < 20);
-  return { buildings, trees: trees.filter(clear), lamps: lamps.filter(clear) };
+  const streetClear=(x:number,z:number)=>!inReserved(x,z,1)&&!buildings.some(b=>Math.hypot(x-b.x,z-b.z)<Math.hypot(b.w,b.d)/2+2)
+    &&!DELIVERY_POINTS.some(p=>{const b=deliveryBuilding(p);return Math.hypot(x-b.x,z-b.z)<13;})&&!(Math.abs(x-VEG_SHOP.x)<24&&Math.abs(z-VEG_SHOP.z-16)<20);
+  for(const r of ROADS){if(r.roundabout)continue;const len=Math.hypot(r.x2-r.x1,r.z2-r.z1),dx=(r.x2-r.x1)/len,dz=(r.z2-r.z1)/len;
+    for(let t=20;t<len-20;t+=24)for(const side of [-1,1]){const distance=r.width/2+1.5,x=r.x1+dx*t-dz*side*distance,z=r.z1+dz*t+dx*side*distance;
+      if(streetClear(x,z)){trees.push([x,z]);lamps.push([x+dx*5,z+dz*5]);}}
+  }
+  return { buildings, trees, lamps };
 }
 
 const FLAT = -Math.PI / 2;
 const placeMark = (list: Mark[]) => (i: number, o: THREE.Object3D) => {
   const m = list[i]; if (!m) return;
-  o.position.set(m.x, LAYER_Y.marking, m.z); o.rotation.x = FLAT; o.scale.set(m.w, m.d, 1);
+  o.position.set(m.x, LAYER_Y.marking, m.z); o.rotation.set(FLAT, 0, -m.angle); o.scale.set(m.w, m.d, 1);
 };
 const placeWhite = placeMark(ROAD_MARKS.white), placeYellow = placeMark(ROAD_MARKS.yellow);
 
@@ -68,7 +51,9 @@ const spot = (i: number) => {
   const pi = Math.floor(i / PER_SHOP);
   const p = DELIVERY_POINTS[pi];
   const k = i % PER_SHOP;
-  return p ? { pi, x: p.x - 9 + (k % 4) * 6, z: p.z + (k < 4 ? -8.5 : 7.3) * p.side } : { pi, x: 0, z: 0 };
+  if(!p)return{pi,x:0,z:0};
+  const b=deliveryBuilding(p),along=-6+(k%4)*4,across=-4.5+Math.floor(k/4)*1.3;
+  return{pi,x:b.x+Math.cos(p.angle)*along-Math.sin(p.angle)*p.side*across,z:b.z+Math.sin(p.angle)*along+Math.cos(p.angle)*p.side*across};
 };
 const hop = (i: number, pi: number, t: number) =>
   sim.truck.thanks > 0 && sim.truck.thanksAt === pi ? Math.abs(Math.sin(t * 6 + i)) * 0.7 : 0;
@@ -78,6 +63,7 @@ export function City() {
   const bubbles = useRef<THREE.Group>(null);
   const beacons = useRef<(THREE.Group | null)[]>([]);
   const { buildings, trees, lamps } = useMemo(layout, []);
+  const surfaces = useMemo(citySurfaces, []);
   const tex = useMemo(() => ({ windows: windowTexture(), bubble: bubbleTexture() }), []);
   // Flat asphalt everywhere; painted lines are separate decals drawn after the road.
   const mats = useMemo(() => {
@@ -91,7 +77,9 @@ export function City() {
     const p = DELIVERY_POINTS[sim.truck.thanksAt];
     if (b && p) {
       b.visible = sim.truck.thanks > 0;
-      b.position.set(p.x, Math.sin(t * 4) * 0.15, p.z);
+      const at=deliveryBuilding(p);
+      b.position.set(at.x, Math.sin(t * 4) * 0.15, at.z);
+      b.rotation.y=-p.angle;
       b.scale.z = p.side;
     }
     beacons.current.forEach((g, i) => {
@@ -103,53 +91,36 @@ export function City() {
 
   return (
     <group>
-      <Particles static count={ROAD_STRIPS.length} update={(i, o) => {
-        const r = ROAD_STRIPS[i]; if (!r) return;
-        const horizontal = r.z1 === r.z2;
-        o.position.set((r.x1 + r.x2) / 2, LAYER_Y.road, (r.z1 + r.z2) / 2); o.rotation.x = FLAT;
-        o.scale.set(horizontal ? r.x2 - r.x1 : ROAD_WIDTH, horizontal ? ROAD_WIDTH : r.z2 - r.z1, 1);
-      }}><planeGeometry args={[1, 1]} /><primitive object={mats.road} attach="material" /></Particles>
-      <Particles static count={INTERSECTIONS.length} update={(i, o) => {
-        const p = INTERSECTIONS[i]; if (!p) return;
-        o.position.set(p.x, LAYER_Y.junction, p.z); o.rotation.x = FLAT;
-      }}><planeGeometry args={[ROAD_WIDTH, ROAD_WIDTH]} /><primitive object={mats.road} attach="material" /></Particles>
+      <mesh geometry={surfaces.road} material={mats.road} />
+      <mesh geometry={surfaces.pavement} material={mats.pavement} userData={{ walkable: true }} />
       <Particles static renderOrder={1} count={ROAD_MARKS.white.length} update={placeWhite}>
-        <planeGeometry args={[1, 1]} /><primitive object={mats.white} attach="material" />
+        <planeGeometry args={[1,1]} /><primitive object={mats.white} attach="material" />
       </Particles>
       <Particles static renderOrder={1} count={ROAD_MARKS.yellow.length} update={placeYellow}>
-        <planeGeometry args={[1, 1]} /><primitive object={mats.yellow} attach="material" />
+        <planeGeometry args={[1,1]} /><primitive object={mats.yellow} attach="material" />
       </Particles>
-      {/* Raised pavement slabs on straight sections only; they end exactly where the corner pieces begin. */}
-      <group userData={{ walkable: true }}>
-        <Particles static count={STRAIGHT_ROADS.length * 2} update={(i, o) => {
-          const r = STRAIGHT_ROADS[Math.floor(i / 2)]; if (!r) return;
-          const side = i % 2 ? 1 : -1, horizontal = r.z1 === r.z2;
-          o.position.set((r.x1 + r.x2) / 2 + (horizontal ? 0 : side * (HALF + SIDEWALK_WIDTH / 2)), LAYER_Y.pavement / 2,
-            (r.z1 + r.z2) / 2 + (horizontal ? side * (HALF + SIDEWALK_WIDTH / 2) : 0));
-          const length = Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
-          o.scale.set(horizontal ? length : SIDEWALK_WIDTH, LAYER_Y.pavement, horizontal ? SIDEWALK_WIDTH : length);
-        }}><boxGeometry args={[1, 1, 1]} /><primitive object={mats.pavement} attach="material" /></Particles>
-        <Particles static count={INTERSECTIONS.length * 4} update={(i, o) => {
-          const p = INTERSECTIONS[Math.floor(i / 4)]; if (!p) return;
-          const k = i % 4, sx = k < 2 ? 1 : -1, sz = k % 2 ? -1 : 1;
-          o.position.set(p.x + sx * (HALF + SIDEWALK_WIDTH), LAYER_Y.pavement / 2, p.z + sz * (HALF + SIDEWALK_WIDTH));
-          o.rotation.y = sx === 1 ? (sz === 1 ? Math.PI : -Math.PI / 2) : sz === 1 ? Math.PI / 2 : 0;
-        }}><cylinderGeometry args={[SIDEWALK_WIDTH, SIDEWALK_WIDTH, LAYER_Y.pavement, 6, 1, false, 0, Math.PI / 2]} /><primitive object={mats.pavement} attach="material" /></Particles>
-      </group>
+      <CityLandmarks />
 
       <Particles
-        static maxDistance={420} count={buildings.length}
+        static maxDistance={570} count={buildings.length}
         colors={BUILDING_COLORS}
         update={(i, o) => {
           const b = buildings[i];
           if (!b) return;
           o.position.set(b.x, b.h / 2, b.z);
-          o.scale.set(b.w, b.h, b.d);
+          o.scale.set(b.w, b.h, b.d); o.rotation.y = -b.angle;
         }}
       >
         <boxGeometry args={[1, 1, 1]} />
         <meshStandardMaterial map={tex.windows} roughness={0.8} />
       </Particles>
+
+      <Particles static maxDistance={570} count={buildings.length} update={(i,o)=>{const b=buildings[i];if(!b)return;
+        o.position.set(b.x,b.h+0.6,b.z);o.rotation.y=-b.angle+Math.PI/4;o.scale.set(b.w*0.72,2.4,b.d*0.72);
+      }}><coneGeometry args={[1,1,4]} /><meshLambertMaterial color="#647981" /></Particles>
+      <Particles static maxDistance={250} count={buildings.length*2} update={(i,o)=>{const b=buildings[Math.floor(i/2)];if(!b)return;const side=i%2?-1:1;
+        o.position.set(b.x-Math.sin(b.angle)*(b.d/2+0.4),b.h*(side===1?0.35:0.65),b.z+Math.cos(b.angle)*(b.d/2+0.4));o.rotation.y=-b.angle;o.scale.set(b.w*0.8,0.16,1.4);
+      }}><boxGeometry args={[1,1,1]} /><meshLambertMaterial color="#e8dcc7" /></Particles>
 
       {/* trees */}
       <Particles static maxDistance={420} count={trees.length} update={(i, o) => o.position.set(trees[i]?.[0] ?? 0, 1.2, trees[i]?.[1] ?? 0)}>
@@ -181,7 +152,15 @@ export function City() {
       {/* delivery points: a stall, a glowing beacon and a stop ring each */}
       {DELIVERY_POINTS.map((p, i) => (
         <group key={p.name}>
-          <group position={[p.x, 0, stallZ(p)]} rotation={[0, p.side === 1 ? 0 : Math.PI, 0]}>
+          <group position={[deliveryBuilding(p).x, 0, deliveryBuilding(p).z]} rotation={[0, -p.angle+(p.side === 1 ? 0 : Math.PI), 0]}>
+            {p.style !== 'market' && <>
+              <mesh position={[0,p.style==='hotel'?6:3,3]}>
+                <boxGeometry args={[12,p.style==='hotel'?12:6,8]} /><meshLambertMaterial color={p.color} map={tex.windows} />
+              </mesh>
+              <mesh position={[0,p.style==='hotel'?12.6:6.6,3]} rotation={[0,Math.PI/4,0]}>
+                <coneGeometry args={[8,2,4]} /><meshLambertMaterial color="#647981" />
+              </mesh>
+            </>}
             <mesh position={[0, 0.7, 0]}>
               <boxGeometry args={[9, 1.4, 2.4]} />
               <meshStandardMaterial color="#b9773b" roughness={0.8} />
@@ -196,7 +175,7 @@ export function City() {
                 <meshStandardMaterial color="#6b4423" />
               </mesh>
             ))}
-            <Sign title={p.name.toUpperCase()} sub="We buy AgroLoop powder" w={9} position={[0, 5, 0]} rotation={[0, Math.PI, 0]} />
+            <Sign title={p.name.toUpperCase()} sub="AgroLoop delivery" w={11} position={[0, 5, -1.3]} rotation={[0, Math.PI, 0]} />
             <group ref={(g) => { beacons.current[i] = g; }} position={[0, 0, 3]}>
               <mesh position={[0, 26, 0]}>
                 <cylinderGeometry args={[0.9, 0.9, 40, 10, 1, true]} />
