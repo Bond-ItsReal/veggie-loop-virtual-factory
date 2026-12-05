@@ -1,8 +1,8 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { AMBIENT_TEMP, HEAT_TEMP, SAFE_RPM, WET_MOISTURE, DRY_MOISTURE, lineActive, resetEstop, tripEstop } from "../sim/factory";
-import { sim } from "../state";
+import { AMBIENT_TEMP, HEAT_TEMP, SAFE_RPM, lineActive, resetEstop, tripEstop } from "../sim/factory";
+import { sim, useUI } from "../state";
 import { Particles } from "./Particles";
 import { Sign } from "./World";
 import { beltTexture, canvasTex, gridTexture, rnd } from "./textures";
@@ -13,13 +13,16 @@ const lerp = THREE.MathUtils.lerp;
 const DRY_X = 51;
 const GRIND_X = 63;
 const SIEVE_X = 75;
-const FILL_H = 14;
 /** The drying chamber is a glass cylinder standing on a green steel deck. */
 const DRY_R = 5;
 const DECK_Y = 4;
 const DECK = 6;
 const DRY_BASE = DECK_Y + 0.3;
-const TRAYS = [6.5, 9, 11.5, 14, 16.5];
+/** Five identical trays, evenly spaced between the base plate and the top ring. */
+const TRAYS = Array.from({ length: 5 }, (_, i) => DRY_BASE + ((i + 1) * (20 - DRY_BASE)) / 6);
+const TRAY_R = DRY_R * 0.85;
+const TRAY_H = 0.1;
+const TRAY_TOP = (TRAYS[4] ?? 17) + TRAY_H / 2;
 const CORNERS = [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const;
 /** Optical sensors over the belt, then the robot arm that lifts plastics into their bin. */
 const SENSORS = [11.5, 15, 18.5];
@@ -350,8 +353,7 @@ function WashAndSort() {
         update={(i, o) => {
           const s = i / 30 + sim.beltPhase * 0.5;
           const f = s - Math.floor(s);
-          const top = DRY_BASE + sim.dryerFill * FILL_H;
-          o.position.set(HOPPER_X + (rnd(i, 2) - 0.5) * 5 * f, lerp(20.1, top, f * f), (rnd(i, 4) - 0.5) * 6 * f);
+          o.position.set(HOPPER_X + (rnd(i, 2) - 0.5) * 5 * f, lerp(20.1, TRAY_TOP + 0.2, f * f), (rnd(i, 4) - 0.5) * 6 * f);
           o.scale.setScalar(lineActive(sim) ? 0.7 + rnd(i, 7) * 0.7 : 0);
         }}
       >
@@ -362,37 +364,29 @@ function WashAndSort() {
   );
 }
 
-const WET = new THREE.Color("#5d7a2c");
 const DRIED = new THREE.Color("#8a6a3a");
 const POWDER = new THREE.Color("#ead9a4");
 
 function Dryer() {
-  const fill = useRef<THREE.Mesh>(null);
-  const fillMat = useRef<THREE.MeshStandardMaterial>(null);
+  const { quality } = useUI();
   const lumps = useRef<THREE.Group>(null);
   const rake = useRef<THREE.Mesh>(null);
-  const trayMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#b5531a", emissive: "#ff6a12", emissiveIntensity: 0.8 }), []);
+  const glow = useRef<THREE.PointLight>(null);
+  const trayMat = useMemo(() => new THREE.MeshStandardMaterial({ color: "#6e2a0a", emissive: "#ff7a1a", emissiveIntensity: 1, roughness: 0.8 }), []);
   useFrame(() => {
-    const hgt = Math.max(0.01, sim.dryerFill * FILL_H);
-    const top = DRY_BASE + hgt;
-    if (fill.current) {
-      fill.current.scale.y = hgt;
-      fill.current.position.y = DRY_BASE + hgt / 2;
-    }
-    const dry = (WET_MOISTURE - sim.moisture) / (WET_MOISTURE - DRY_MOISTURE);
-    fillMat.current?.color.copy(WET).lerp(DRIED, dry);
     if (lumps.current) {
-      lumps.current.position.y = top;
       lumps.current.scale.y = Math.max(0.001, (1 - sim.levelled) * Math.min(1, sim.dryerFill * 3));
       lumps.current.visible = sim.stage === "filling" || sim.stage === "levelling";
     }
     if (rake.current) {
       const on = sim.stage === "levelling";
-      rake.current.position.y = on ? top + 0.5 : 19.2;
+      rake.current.position.y = on ? TRAY_TOP + 0.5 : 19.2;
       if (on) rake.current.rotation.y = sim.t * 2.2;
     }
     // the trays always glow a little, and brightly while heating
-    trayMat.emissiveIntensity = 0.8 + ((sim.temp - AMBIENT_TEMP) / (HEAT_TEMP - AMBIENT_TEMP)) * 3;
+    const heat = (sim.temp - AMBIENT_TEMP) / (HEAT_TEMP - AMBIENT_TEMP);
+    trayMat.emissiveIntensity = 1 + heat * 0.8;
+    if (glow.current) glow.current.intensity = 25 + heat * 50;
   });
   return (
     <group position={[DRY_X, 0, 0]}>
@@ -428,7 +422,7 @@ function Dryer() {
         )),
       )}
       {/* the glass cylinder with its glowing trays */}
-      <mesh position={[0, (DRY_BASE + 20) / 2, 0]}>
+      <mesh position={[0, (DRY_BASE + 20) / 2, 0]} renderOrder={2}>
         <cylinderGeometry args={[DRY_R, DRY_R, 20 - DRY_BASE, 28, 1, true]} />
         <meshStandardMaterial color="#cfeaf5" transparent opacity={0.28} depthWrite={false} roughness={0.65} side={THREE.DoubleSide} />
       </mesh>
@@ -442,20 +436,18 @@ function Dryer() {
         <torusGeometry args={[DRY_R, 0.22, 6, 28]} />
         <Steel />
       </mesh>
-      <mesh position={[0, DRY_BASE - 0.15, 0]}>
-        <cylinderGeometry args={[DRY_R + 0.15, DRY_R + 0.15, 0.3, 28]} />
-        <Steel />
+      {/* one slim dark base plate, then five identical glowing trays */}
+      <mesh position={[0, DRY_BASE - 0.1, 0]}>
+        <cylinderGeometry args={[DRY_R + 0.15, DRY_R + 0.15, 0.2, 28]} />
+        <meshStandardMaterial color="#2b3036" metalness={0.6} roughness={0.5} />
       </mesh>
       {TRAYS.map((y) => (
         <mesh key={y} position={[0, y, 0]} material={trayMat}>
-          <cylinderGeometry args={[DRY_R - 0.25, DRY_R - 0.25, 0.25, 28]} />
+          <cylinderGeometry args={[TRAY_R, TRAY_R, TRAY_H, 28]} />
         </mesh>
       ))}
-      <mesh ref={fill}>
-        <cylinderGeometry args={[DRY_R - 0.6, DRY_R - 0.6, 1, 24]} />
-        <meshStandardMaterial ref={fillMat} roughness={1} />
-      </mesh>
-      <group ref={lumps}>
+      {quality === "medium" && <pointLight ref={glow} position={[0, (DRY_BASE + 20) / 2, 0]} color="#ff8a3a" intensity={25} distance={16} decay={2} />}
+      <group ref={lumps} position={[0, TRAY_TOP, 0]} scale={[0.7, 1, 0.7]}>
         {Array.from({ length: 6 }, (_, i) => (
           <mesh key={i} position={[(rnd(i, 1) - 0.5) * 4.5, 0.9, (rnd(i, 2) - 0.5) * 4.5]}>
             <coneGeometry args={[1.2 + rnd(i, 3), 1.8, 7]} />
@@ -464,7 +456,7 @@ function Dryer() {
         ))}
       </group>
       <mesh ref={rake} position={[0, 19.2, 0]}>
-        <boxGeometry args={[DRY_R * 2 - 1.4, 0.35, 0.5]} />
+        <boxGeometry args={[TRAY_R * 2 - 0.4, 0.35, 0.5]} />
         <Yellow />
       </mesh>
       <Particles

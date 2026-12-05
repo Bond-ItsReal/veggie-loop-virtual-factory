@@ -45,4 +45,5 @@ use the editor.
 - Dev-only window.__game exposes sim, workers, haulers, traffic, world, ui, advance(seconds), and drive(seconds,throttle,steer). Why: browser checks can reach live state without slow software-GPU waiting.
 - Cargo dimensions and cargoPosition live in src/game/sim/cargo.ts and are containment-tested. Why: rendered bags fit the cargo shell as capacity changes.
 - Straight sidewalk runs are derived from all road intersections in city.ts and remain non-blocking; corner pieces stay outside both road widths. Why: junctions and factory/shop links must remain traversable.
-- Road surface strips also come from city.ts and stop at junction squares. Why: shared asphalt junctions must not overlap coplanar lane-marked mats.
+- Road strips, junction squares and painted marks (`ROAD_MARKS`) come from city.ts; each flat layer takes its own height from `LAYER_Y`, and marks are flat-colour decals drawn after the road. Why: coplanar surfaces shimmer and lane lines must stop at junctions.
+- Low quality renders without the Environment or extra point lights; Medium adds them. Why: reflections and per-pixel lights are the main phone cost.

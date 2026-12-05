@@ -1,4 +1,5 @@
 # Roadmap
+- [x] Recording fixes: separate heights for road layers, lane lines and zebra crossings outside junctions, one junction per crossing, raised pavements with rounded corners; dryer rebuilt as 5 identical glowing trays on a dark base plate; lighter Low quality. Phone frame rate still needs the user's device.
 - [x] Screenshot cleanup: clear factory sign mounts, visible dryer enclosure, consistent flat junction asphalt, and oversize-return belt clear of the sieve. Desktop/mobile views checked; 23 tests passed, production completed a cycle, a driven 6-bag delivery paid ₹1500 with thanks, and both live-world haulers completed 10 round trips.
 - [x] Current targeted fixes: open intersections and non-blocking curb corners; correct all AI wheel axles/spin; visible marked vegetable shop; connected factory/shop road and two working hauler loops; six extra reachable delivery stops and mini-map markers. 22 tests pass; desktop/phone rendering, a driven Hospital Kitchen sale and both haulers completing 9+ live-world trips checked.
 - [x] Delivery truck with 6 turning wheels and AgroLoop logo

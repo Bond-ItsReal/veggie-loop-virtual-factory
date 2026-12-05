@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY_POINTS, INTERSECTIONS, ROAD_STRIPS, ROAD_WIDTH, SIDEWALK_WIDTH, STRAIGHT_ROADS, VEG_SHOP, onRoad } from './city';
+import { DELIVERY_POINTS, INTERSECTIONS, LAYER_Y, ROAD_MARKS, ROAD_STRIPS, ROAD_WIDTH, SIDEWALK_WIDTH, STRAIGHT_ROADS, VEG_SHOP, onRoad } from './city';
 import { createHaulers, HAUL_ROUTE, stepHaulers } from './agents';
 import { CollisionWorld } from './collisions';
 import { BAG_PRICE, createSim, stepTruck } from './factory';
@@ -59,5 +59,19 @@ describe('targeted city repairs', () => {
       expect(s.truck.thanksAt).toBe(offset + 5);
       expect(s.truck.target).toBe((offset + 6) % 11);
     }
+  });
+  it('has one junction per crossing and a separate height for every flat layer', () => {
+    const keys = INTERSECTIONS.map(p => `${p.x},${p.z}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    const heights = Object.values(LAYER_Y);
+    expect(new Set(heights).size).toBe(heights.length);
+    expect(LAYER_Y.pavement).toBeGreaterThanOrEqual(0.15);
+  });
+  it('keeps every painted line out of the junction squares', () => {
+    const marks = [...ROAD_MARKS.white, ...ROAD_MARKS.yellow];
+    expect(ROAD_MARKS.yellow.length).toBeGreaterThan(100);
+    const inside = marks.filter(m => INTERSECTIONS.some(p =>
+      Math.abs(m.x - p.x) - m.w / 2 < ROAD_WIDTH / 2 && Math.abs(m.z - p.z) - m.d / 2 < ROAD_WIDTH / 2));
+    expect(inside).toEqual([]);
   });
 });

@@ -50,7 +50,9 @@ export const DELIVERY_POINTS: DeliveryPoint[] = [
 /** Cut every road at cross streets, including the factory/shop links. */
 export const INTERSECTIONS = ROADS.flatMap((a) => a.z1 === a.z2 ? ROADS.flatMap((b) =>
   b.x1 === b.x2 && b.x1 >= a.x1 && b.x1 <= a.x2 && a.z1 >= b.z1 && a.z1 <= b.z2
-    ? [{ x: b.x1, z: a.z1 }] : []) : []);
+    ? [{ x: b.x1, z: a.z1 }] : []) : [])
+  // Link roads meet the grid at shared points; keep one junction per point.
+  .filter((p, i, all) => all.findIndex((q) => q.x === p.x && q.z === p.z) === i);
 /** Road surfaces end at each junction edge, avoiding overlapping coplanar mats. */
 export const ROAD_STRIPS: Road[] = ROADS.flatMap((r) => {
   const horizontal = r.z1 === r.z2;
@@ -79,3 +81,31 @@ export const STRAIGHT_ROADS: Road[] = ROADS.flatMap((r) => {
 export const onRoad = (x: number, z: number) => ROADS.some(r => r.z1 === r.z2
   ? x >= r.x1 - ROAD_WIDTH / 2 && x <= r.x2 + ROAD_WIDTH / 2 && Math.abs(z - r.z1) <= ROAD_WIDTH / 2
   : z >= r.z1 - ROAD_WIDTH / 2 && z <= r.z2 + ROAD_WIDTH / 2 && Math.abs(x - r.x1) <= ROAD_WIDTH / 2);
+
+
+/** Flat layer heights; no two flat surfaces share one (prevents shimmer). */
+export const LAYER_Y = { road: 0.03, junction: 0.05, marking: 0.07, pavement: 0.22 } as const;
+export interface Mark { x: number; z: number; w: number; d: number }
+/** Painted lines: they sit only on straight strips, with a zebra crossing at each junction edge. */
+export const ROAD_MARKS = (() => {
+  const white: Mark[] = [], yellow: Mark[] = [];
+  const HALF = ROAD_WIDTH / 2, DASH = 4;
+  for (const r of ROAD_STRIPS) {
+    const horizontal = r.z1 === r.z2;
+    const a = horizontal ? r.x1 : r.z1, b = horizontal ? r.x2 : r.z2, c = horizontal ? r.z1 : r.x1;
+    const put = (list: Mark[], along: number, across: number, len: number, wid: number) =>
+      list.push(horizontal ? { x: along, z: c + across, w: len, d: wid } : { x: c + across, z: along, w: wid, d: len });
+    const junction = (v: number) => INTERSECTIONS.some((p) => (horizontal ? p.z === c && p.x === v : p.x === c && p.z === v));
+    const zebraA = junction(a - HALF), zebraB = junction(b + HALF);
+    for (const side of [-1, 1]) put(white, (a + b) / 2, side * 8.4, b - a, 0.25);
+    for (let k = -7; k <= 7; k += 2) {
+      if (zebraA) put(white, a + 2.3, k, 3, 1);
+      if (zebraB) put(white, b - 2.3, k, 3, 1);
+    }
+    const lo = a + (zebraA ? 5.5 : 1), hi = b - (zebraB ? 5.5 : 1);
+    const n = Math.floor((hi - lo + DASH) / (DASH * 2));
+    const first = lo + (hi - lo - (n * 2 - 1) * DASH) / 2 + DASH / 2;
+    for (let i = 0; i < n; i++) put(yellow, first + i * DASH * 2, 0, DASH, 0.35);
+  }
+  return { white, yellow };
+})();

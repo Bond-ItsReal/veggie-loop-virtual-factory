@@ -11,7 +11,9 @@ export function Particles({
   children,
   static: fixed = false,
   maxDistance = Infinity,
+  renderOrder = 0,
 }: {
+  renderOrder?: number;
   count: number;
   static?: boolean;
   maxDistance?: number;
@@ -30,6 +32,8 @@ export function Particles({
   }, [colors, count]);
   const drawn = useRef(false);
   const last = useRef(-1);
+  const frame = useRef(0);
+  const centre = useMemo(() => new THREE.Vector3(), []);
   const { camera } = useThree();
   useFrame(({ clock }) => {
     if (fixed && drawn.current && (!Number.isFinite(maxDistance) || clock.elapsedTime - last.current < 0.5)) return;
@@ -37,6 +41,10 @@ export function Particles({
     drawn.current = true;
     const m = ref.current;
     if (!m) return;
+    // Moving bits far from the camera only refresh every fourth frame.
+    const n = ++frame.current;
+    if (!fixed && m.boundingSphere && n % 4 !== 0 &&
+      centre.copy(m.boundingSphere.center).applyMatrix4(m.matrixWorld).distanceToSquared(camera.position) > 200 * 200) return;
     for (let i = 0; i < count; i++) {
       o.scale.setScalar(1);
       o.rotation.set(0, 0, 0);
@@ -46,10 +54,10 @@ export function Particles({
       m.setMatrixAt(i, o.matrix);
     }
     m.instanceMatrix.needsUpdate = true;
-    m.computeBoundingSphere();
+    if (fixed || !m.boundingSphere || n % 30 === 0) m.computeBoundingSphere();
   });
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, count]} frustumCulled={true} userData={{ solidInstances: fixed }}>
+    <instancedMesh ref={ref} args={[undefined, undefined, count]} frustumCulled={true} renderOrder={renderOrder} userData={{ solidInstances: fixed }}>
       {children}
     </instancedMesh>
   );

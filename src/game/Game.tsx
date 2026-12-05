@@ -43,7 +43,7 @@ function Stepper({ onReady }: { onReady: () => void }) {
   const trafficPrevious = useMemo(() => traffic.trucks.map(t => ({ x: t.x, z: t.z, d: t.d, speed: t.speed })), []);
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    const hooks = { sim, workers, haulers, traffic, world, ui,
+    const hooks = { sim, workers, haulers, traffic, world, ui, stats: performanceStats,
       advance(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { stepFactory(sim, 0.05); stepTraffic(traffic, 0.05, sim.truck); stepHaulers(haulers, world, 0.05); stepWorkers(workers, world, 0.05, player.current); } },
       drive(seconds: number, throttle: number, steer: number) {
         for (let t = 0; t < seconds; t += 0.05) stepTruck(sim, 0.05, throttle, steer, resolveTruck);
@@ -321,18 +321,19 @@ export function Game() {
         onPointerCancel={() => (drag.current = null)}
         onPointerLeave={() => (drag.current = null)}
       >
-        <Canvas shadows={quality === "medium"} dpr={[1, quality === "low" ? 1 : 1.5]} gl={{ alpha: true, antialias: true }} camera={{ fov: 60, near: 0.3, far: 900 }}>
+        <Canvas shadows={quality === "medium"} dpr={[1, quality === "low" ? 1 : 1.5]} gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }} camera={{ fov: 60, near: 0.5, far: 700 }}>
           <Stepper onReady={() => setReady(true)} />
-          <hemisphereLight args={["#ffffff", "#7a8f5a", 1.1]} />
+          <hemisphereLight args={["#ffffff", "#7a8f5a", quality === "low" ? 1.9 : 1.1]} />
           <directionalLight position={[60, 120, 80]} intensity={2.2} color="#fff4dc" castShadow={quality === "medium"}
             shadow-mapSize-width={512} shadow-mapSize-height={512} shadow-camera-left={-120} shadow-camera-right={120}
-            shadow-camera-top={100} shadow-camera-bottom={-100} shadow-camera-far={280} shadow-bias={-0.001} />
+            shadow-camera-top={100} shadow-camera-bottom={-100} shadow-camera-far={280} shadow-bias={-0.0005} shadow-normalBias={0.02} />
           <SunShadows />
-          <Environment>
+          {/* Reflections cost a lot on phones: Low quality lights with the sky light only. */}
+          {quality === "medium" && <Environment>
             <Lightformer intensity={2.5} position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[12, 12, 1]} color="#ffffff" />
             <Lightformer intensity={1.2} color="#bfe0f2" position={[-6, 1, 0]} rotation-y={Math.PI / 2} scale={[20, 4, 1]} />
             <Lightformer intensity={1.2} color="#ffe3b0" position={[6, 1, 0]} rotation-y={-Math.PI / 2} scale={[20, 4, 1]} />
-          </Environment>
+          </Environment>}
           <World />
           <Factory />
           <Workers />

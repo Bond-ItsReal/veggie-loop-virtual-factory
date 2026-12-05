@@ -1,13 +1,13 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { AVENUES_Z, CITY, DELIVERY_POINTS, ROAD_STRIPS, ROAD_WIDTH, STREETS_X, VEG_SHOP, SIDEWALK_WIDTH, STRAIGHT_ROADS, INTERSECTIONS, type DeliveryPoint, type Road } from "../sim/city";
+import { AVENUES_Z, CITY, DELIVERY_POINTS, ROAD_STRIPS, ROAD_WIDTH, STREETS_X, VEG_SHOP, SIDEWALK_WIDTH, STRAIGHT_ROADS, INTERSECTIONS, LAYER_Y, ROAD_MARKS, type DeliveryPoint, type Mark } from "../sim/city";
 import { DOCK, LOAD_RADIUS, SELL_RADIUS } from "../sim/factory";
 import { sim, ui } from "../state";
 import { Particles } from "./Particles";
 import { Traffic } from "./Traffic";
 import { Ring, Sign } from "./World";
-import { asphaltTexture, bubbleTexture, rnd, roadTexture, windowTexture } from "./textures";
+import { bubbleTexture, rnd, windowTexture } from "./textures";
 
 const BUILDING_COLORS = ["#f3c9a5", "#c9dff0", "#f2e2a0", "#d8c4e8", "#bfe3c8", "#f0b9b0", "#e9e4d8"];
 const SHIRTS = ["#e03c31", "#2f7fd1", "#f2b705", "#3f8f3a", "#8e44ad", "#f08a24"];
@@ -57,20 +57,12 @@ function layout() {
   return { buildings, trees: trees.filter(clear), lamps: lamps.filter(clear) };
 }
 
-function RoadStrip({ r, material }: { r: Road; material: THREE.Material }) {
-  const len = Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
-  const geo = useMemo(() => {
-    const g = new THREE.PlaneGeometry(len, ROAD_WIDTH);
-    const uv = g.getAttribute("uv");
-    for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) * len) / ROAD_WIDTH);
-    return g;
-  }, [len]);
-  return (
-    <group position={[(r.x1 + r.x2) / 2, 0.08, (r.z1 + r.z2) / 2]} rotation={[0, -Math.atan2(r.z2 - r.z1, r.x2 - r.x1), 0]}>
-      <mesh geometry={geo} material={material} rotation={[-Math.PI / 2, 0, 0]} />
-    </group>
-  );
-}
+const FLAT = -Math.PI / 2;
+const placeMark = (list: Mark[]) => (i: number, o: THREE.Object3D) => {
+  const m = list[i]; if (!m) return;
+  o.position.set(m.x, LAYER_Y.marking, m.z); o.rotation.x = FLAT; o.scale.set(m.w, m.d, 1);
+};
+const placeWhite = placeMark(ROAD_MARKS.white), placeYellow = placeMark(ROAD_MARKS.yellow);
 
 const spot = (i: number) => {
   const pi = Math.floor(i / PER_SHOP);
@@ -87,8 +79,11 @@ export function City() {
   const beacons = useRef<(THREE.Group | null)[]>([]);
   const { buildings, trees, lamps } = useMemo(layout, []);
   const tex = useMemo(() => ({ windows: windowTexture(), bubble: bubbleTexture() }), []);
-  const roadMat = useMemo(() => new THREE.MeshStandardMaterial({ map: roadTexture(), roughness: 0.9 }), []);
-  const asphalt = useMemo(asphaltTexture, []);
+  // Flat asphalt everywhere; painted lines are separate decals drawn after the road.
+  const mats = useMemo(() => {
+    const paint = (color: string) => new THREE.MeshBasicMaterial({ color, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    return { road: new THREE.MeshLambertMaterial({ color: "#4a4d52" }), white: paint("#f1efe6"), yellow: paint("#f2c230"), pavement: new THREE.MeshLambertMaterial({ color: "#b9c0c4" }) };
+  }, []);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
@@ -108,29 +103,38 @@ export function City() {
 
   return (
     <group>
-      {ROAD_STRIPS.map((r, i) => (
-        <RoadStrip key={i} r={r} material={roadMat} />
-      ))}
+      <Particles static count={ROAD_STRIPS.length} update={(i, o) => {
+        const r = ROAD_STRIPS[i]; if (!r) return;
+        const horizontal = r.z1 === r.z2;
+        o.position.set((r.x1 + r.x2) / 2, LAYER_Y.road, (r.z1 + r.z2) / 2); o.rotation.x = FLAT;
+        o.scale.set(horizontal ? r.x2 - r.x1 : ROAD_WIDTH, horizontal ? ROAD_WIDTH : r.z2 - r.z1, 1);
+      }}><planeGeometry args={[1, 1]} /><primitive object={mats.road} attach="material" /></Particles>
       <Particles static count={INTERSECTIONS.length} update={(i, o) => {
         const p = INTERSECTIONS[i]; if (!p) return;
-        o.position.set(p.x, 0.08, p.z); o.rotation.x = -Math.PI / 2;
-      }}><planeGeometry args={[ROAD_WIDTH, ROAD_WIDTH]} /><meshStandardMaterial map={asphalt} roughness={0.9} /></Particles>
-      {/* Curbs only on straight sections; all cross-road surfaces are open. */}
+        o.position.set(p.x, LAYER_Y.junction, p.z); o.rotation.x = FLAT;
+      }}><planeGeometry args={[ROAD_WIDTH, ROAD_WIDTH]} /><primitive object={mats.road} attach="material" /></Particles>
+      <Particles static renderOrder={1} count={ROAD_MARKS.white.length} update={placeWhite}>
+        <planeGeometry args={[1, 1]} /><primitive object={mats.white} attach="material" />
+      </Particles>
+      <Particles static renderOrder={1} count={ROAD_MARKS.yellow.length} update={placeYellow}>
+        <planeGeometry args={[1, 1]} /><primitive object={mats.yellow} attach="material" />
+      </Particles>
+      {/* Raised pavement slabs on straight sections only; they end exactly where the corner pieces begin. */}
       <group userData={{ walkable: true }}>
         <Particles static count={STRAIGHT_ROADS.length * 2} update={(i, o) => {
           const r = STRAIGHT_ROADS[Math.floor(i / 2)]; if (!r) return;
           const side = i % 2 ? 1 : -1, horizontal = r.z1 === r.z2;
-          o.position.set((r.x1 + r.x2) / 2 + (horizontal ? 0 : side * (HALF + SIDEWALK_WIDTH / 2)), 0.15,
+          o.position.set((r.x1 + r.x2) / 2 + (horizontal ? 0 : side * (HALF + SIDEWALK_WIDTH / 2)), LAYER_Y.pavement / 2,
             (r.z1 + r.z2) / 2 + (horizontal ? side * (HALF + SIDEWALK_WIDTH / 2) : 0));
           const length = Math.hypot(r.x2 - r.x1, r.z2 - r.z1);
-          o.scale.set(horizontal ? length : SIDEWALK_WIDTH, 0.14, horizontal ? SIDEWALK_WIDTH : length);
-        }}><boxGeometry args={[1, 1, 1]} /><meshStandardMaterial color="#b9c0c4" roughness={1} /></Particles>
+          o.scale.set(horizontal ? length : SIDEWALK_WIDTH, LAYER_Y.pavement, horizontal ? SIDEWALK_WIDTH : length);
+        }}><boxGeometry args={[1, 1, 1]} /><primitive object={mats.pavement} attach="material" /></Particles>
         <Particles static count={INTERSECTIONS.length * 4} update={(i, o) => {
           const p = INTERSECTIONS[Math.floor(i / 4)]; if (!p) return;
           const k = i % 4, sx = k < 2 ? 1 : -1, sz = k % 2 ? -1 : 1;
-          o.position.set(p.x + sx * (HALF + SIDEWALK_WIDTH), 0.225, p.z + sz * (HALF + SIDEWALK_WIDTH));
-          o.rotation.set(-Math.PI / 2, 0, sx === 1 ? sz === 1 ? Math.PI : Math.PI / 2 : sz === 1 ? Math.PI * 1.5 : 0);
-        }}><circleGeometry args={[SIDEWALK_WIDTH, 5, 0, Math.PI / 2]} /><meshStandardMaterial color="#b9c0c4" roughness={1} /></Particles>
+          o.position.set(p.x + sx * (HALF + SIDEWALK_WIDTH), LAYER_Y.pavement / 2, p.z + sz * (HALF + SIDEWALK_WIDTH));
+          o.rotation.y = sx === 1 ? (sz === 1 ? Math.PI : -Math.PI / 2) : sz === 1 ? Math.PI / 2 : 0;
+        }}><cylinderGeometry args={[SIDEWALK_WIDTH, SIDEWALK_WIDTH, LAYER_Y.pavement, 6, 1, false, 0, Math.PI / 2]} /><primitive object={mats.pavement} attach="material" /></Particles>
       </group>
 
       <Particles
