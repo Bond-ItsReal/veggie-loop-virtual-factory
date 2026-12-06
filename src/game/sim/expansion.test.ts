@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CITY, ROAD_WIDTH } from './city';
 import { CollisionWorld, overlaps, type Body } from './collisions';
-import { createWorkers, createHaulers, stepWorkers, stepHaulers } from './agents';
+import { createWorkers, createHaulers, createPedestrians, stepWorkers, stepHaulers } from './agents';
 import { BAG, CARGO, cargoPosition } from './cargo';
 import { TRUCK_CAPACITY } from './factory';
 const body = (): Body => ({ x: 0, y: 1, z: 0, hx: 0.35, hy: 0.9, hz: 0.35, id: -1 });
@@ -58,5 +58,11 @@ describe('expanded world rules', () => {
       expect(p.z - BAG.l / 2).toBeGreaterThan(CARGO.back);
       expect(p.z + BAG.l / 2).toBeLessThan(CARGO.back + CARGO.length);
     }
+  });
+  it('keeps a modest twelve city pedestrians on looping independent paths',()=>{
+    const people=createPedestrians();expect(people).toHaveLength(12);
+    const world=new CollisionWorld();let moved=0;
+    for(const p of people){const x=p.x,z=p.z;stepWorkers([p],world,0.2,{x:-100,z:-100});moved+=Math.hypot(p.x-x,p.z-z);expect(p.path).toHaveLength(2);}
+    expect(moved).toBeGreaterThan(1);
   });
 });

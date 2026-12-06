@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { createSim } from "./sim/factory";
 import { CollisionWorld } from "./sim/collisions";
-import { createWorkers, createHaulers } from "./sim/agents";
+import { createWorkers, createHaulers, createPedestrians } from "./sim/agents";
 import { createTraffic } from "./sim/traffic";
 
 export type Mode = "fly" | "walk" | "truck" | "ar";
-type UI = { mode: Mode; vr: boolean; quality: "low" | "medium"; showFps: boolean };
+type UI = { mode: Mode; vr: boolean; quality: "low" | "medium"; showFps: boolean; evening: boolean };
 
 /** Live simulation state, written only by the stepper. */
 export const sim = createSim();
@@ -13,6 +13,7 @@ export const sim = createSim();
 /** Self-driving traffic trucks, written only by the stepper. */
 export const traffic = createTraffic(7, 8);
 export const workers = createWorkers();
+export const pedestrians = createPedestrians();
 export const haulers = createHaulers();
 export const world = new CollisionWorld();
 export const performanceStats = { fps: 0, calls: 0, triangles: 0 };
@@ -28,7 +29,7 @@ export const input = {
   gyro: { on: false, alpha: 0, beta: 0, gamma: 0 },
 };
 
-let state: UI = { mode: "fly", vr: false, quality: "low", showFps: false };
+let state: UI = { mode: "fly", vr: false, quality: "low", showFps: false, evening: false };
 const subs = new Set<() => void>();
 export const ui = {
   get: () => state,

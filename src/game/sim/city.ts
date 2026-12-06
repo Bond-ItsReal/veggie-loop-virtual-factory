@@ -113,9 +113,9 @@ export const DELIVERY_POINTS:DeliveryPoint[]=[
   stop('Fertilizer Shop',300,160,'#8e44ad',1),stop('Garden Nursery',545,-190,'#f08a24',1,'garden'),
   stop('Organic Store',370,78,'#2f7fd1',1),stop('Hotel',280,-255,'#b7496c',-1,'hotel'),
   stop('Hospital Kitchen',746,-178,'#149b9a',1,'hospital'),stop('School Canteen',747,150,'#d29a16',-1,'university'),
-  stop('Restaurant Row',213,235,'#d75b32',-1,'cafe'),stop('Community Garden',628,191,'#389350',1,'garden'),
+  stop('Restaurant Row',285,254,'#d75b32',-1,'cafe'),stop('Community Garden',628,191,'#389350',-1,'garden'),
   stop('Supermarket',493,185,'#3979bd',1),
-  stop('Cafe Terrace',397,-5,'#dd5c6b',-1,'cafe'),stop('Riverside Hotel',655,240,'#338eab',1,'hotel'),
+  stop('Cafe Terrace',397,-5,'#dd5c6b',1,'cafe'),stop('Riverside Hotel',655,240,'#338eab',1,'hotel'),
   stop('City Hospital Kitchen',465,273,'#22a794',1,'hospital'),stop('University Canteen',335,-147,'#c09d2c',-1,'university'),
   stop('Train Station Kiosk',628,-88,'#dc783f',-1,'station'),
 ];

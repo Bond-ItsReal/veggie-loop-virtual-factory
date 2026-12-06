@@ -3,7 +3,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { CITY, DELIVERY_POINTS, ROADS, VEG_SHOP, LAYER_Y, ROAD_MARKS, segmentDistance, deliveryBuilding, inReserved, type DeliveryPoint, type Mark } from "../sim/city";
 import { DOCK, LOAD_RADIUS, SELL_RADIUS } from "../sim/factory";
-import { sim, ui } from "../state";
+import { sim, ui, useUI, pedestrians } from "../state";
 import { Particles } from "./Particles";
 import { Traffic } from "./Traffic";
 import { citySurfaces } from "./citySurfaces";
@@ -60,12 +60,14 @@ const hop = (i: number, pi: number, t: number) =>
 const selling = () => ui.get().mode === "truck" && sim.truck.cargo > 0;
 
 export function City() {
+  const { evening } = useUI();
   const bubbles = useRef<THREE.Group>(null);
   const beacons = useRef<(THREE.Group | null)[]>([]);
   const { buildings, trees, lamps } = useMemo(layout, []);
   const surfaces = useMemo(citySurfaces, []);
   const tex = useMemo(() => ({ windows: windowTexture(), bubble: bubbleTexture() }), []);
   // Flat asphalt everywhere; painted lines are separate decals drawn after the road.
+  const windowMat=useRef<THREE.MeshStandardMaterial>(null);
   const mats = useMemo(() => {
     const paint = (color: string) => new THREE.MeshBasicMaterial({ color, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     return { road: new THREE.MeshLambertMaterial({ color: "#4a4d52" }), white: paint("#f1efe6"), yellow: paint("#f2c230"), pavement: new THREE.MeshLambertMaterial({ color: "#b9c0c4" }) };
@@ -73,6 +75,7 @@ export function City() {
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime;
+    if(windowMat.current)windowMat.current.emissiveIntensity=ui.get().evening?0.6:0;
     const b = bubbles.current;
     const p = DELIVERY_POINTS[sim.truck.thanksAt];
     if (b && p) {
@@ -112,7 +115,7 @@ export function City() {
         }}
       >
         <boxGeometry args={[1, 1, 1]} />
-        <meshStandardMaterial map={tex.windows} roughness={0.8} />
+        <meshStandardMaterial ref={windowMat} map={tex.windows} emissive="#ffe1a1" emissiveMap={tex.windows} emissiveIntensity={0} roughness={0.8} />
       </Particles>
 
       <Particles static maxDistance={570} count={buildings.length} update={(i,o)=>{const b=buildings[i];if(!b)return;
@@ -121,6 +124,25 @@ export function City() {
       <Particles static maxDistance={250} count={buildings.length*2} update={(i,o)=>{const b=buildings[Math.floor(i/2)];if(!b)return;const side=i%2?-1:1;
         o.position.set(b.x-Math.sin(b.angle)*(b.d/2+0.4),b.h*(side===1?0.35:0.65),b.z+Math.cos(b.angle)*(b.d/2+0.4));o.rotation.y=-b.angle;o.scale.set(b.w*0.8,0.16,1.4);
       }}><boxGeometry args={[1,1,1]} /><meshLambertMaterial color="#e8dcc7" /></Particles>
+
+      {/* Roof chimneys and shop awnings share one batch per part. */}
+      <Particles static maxDistance={320} count={buildings.length} update={(i,o)=>{const b=buildings[i];if(!b)return;o.position.set(b.x+2,b.h+2,b.z);o.scale.set(1.4,2.8,1.4);}}>
+        <boxGeometry args={[1,1,1]} /><meshLambertMaterial color="#bb9d8d" />
+      </Particles>
+      <Particles static maxDistance={280} count={buildings.length} colors={SHIRTS} update={(i,o)=>{const b=buildings[i];if(!b||b.h>22){o.scale.setScalar(0);return;}
+        o.position.set(b.x-Math.sin(b.angle)*(b.d/2+1),3,b.z+Math.cos(b.angle)*(b.d/2+1));o.rotation.set(0.15,-b.angle,0);o.scale.set(b.w*0.85,0.12,2.3);
+      }}><boxGeometry args={[1,1,1]} /><meshLambertMaterial /></Particles>
+      <group userData={{dynamic:true}}>
+        <Particles maxDistance={250} count={pedestrians.length} colors={SHIRTS} update={(i,o)=>{const p=pedestrians[i];if(p){o.position.set(p.x,1.2,p.z);o.rotation.y=p.heading;}}}>
+          <boxGeometry args={[0.6,0.75,0.35]} /><meshLambertMaterial />
+        </Particles>
+        <Particles maxDistance={250} count={pedestrians.length} update={(i,o)=>{const p=pedestrians[i];if(p)o.position.set(p.x,1.85,p.z);}}>
+          <sphereGeometry args={[0.25,8,6]} /><meshLambertMaterial color="#c8916d" />
+        </Particles>
+        <Particles maxDistance={250} count={pedestrians.length*2} update={(i,o)=>{const p=pedestrians[Math.floor(i/2)];if(!p)return;const side=i%2?1:-1;o.position.set(p.x+Math.cos(p.heading)*side*0.16,0.6,p.z-Math.sin(p.heading)*side*0.16);o.rotation.set(p.moving?Math.sin(p.phase*6)*0.4*side:0,p.heading,0);}}>
+          <boxGeometry args={[0.2,0.85,0.24]} /><meshLambertMaterial color="#50565c" />
+        </Particles>
+      </group>
 
       {/* trees */}
       <Particles static maxDistance={420} count={trees.length} update={(i, o) => o.position.set(trees[i]?.[0] ?? 0, 1.2, trees[i]?.[1] ?? 0)}>
@@ -146,7 +168,7 @@ export function City() {
       </Particles>
       <Particles static maxDistance={420} count={lamps.length} update={(i, o) => o.position.set(lamps[i]?.[0] ?? 0, 6.1, lamps[i]?.[1] ?? 0)}>
         <boxGeometry args={[0.6, 0.25, 1.8]} />
-        <meshBasicMaterial color="#fff2b0" />
+        <meshBasicMaterial color={evening ? "#ffdb82" : "#c6c8b6"} />
       </Particles>
 
       {/* delivery points: a stall, a glowing beacon and a stop ring each */}
@@ -239,6 +261,11 @@ export function City() {
         <Particles count={30} colors={LEAVES} update={(i, o) => {
           o.position.set(-4 + (i % 6) * 1.6, 0.3 + Math.floor(i / 6) * 0.15, -5 - Math.floor(i / 6) * 0.35);
         }}><dodecahedronGeometry args={[0.5, 0]} /><meshStandardMaterial roughness={1} /></Particles>
+      </group>
+      <group position={[VEG_SHOP.x+23,0,VEG_SHOP.z+24]}>
+        <Particles static count={4} update={(i,o)=>{o.position.set((i%2)*13,1,Math.floor(i/2)*10);}}><boxGeometry args={[8,2,3]} /><meshLambertMaterial color="#b89c76" /></Particles>
+        <Particles static count={4} colors={SHIRTS} update={(i,o)=>{o.position.set((i%2)*13,3.5,Math.floor(i/2)*10);o.rotation.x=0.12;}}><boxGeometry args={[9,0.15,5]} /><meshLambertMaterial /></Particles>
+        <Sign title="MARCHÉ AGROLOOP" sub="fresh produce" w={15} position={[6,5,-3]} rotation={[0,Math.PI,0]} />
       </group>
       <Traffic />
       <Ring x={DOCK.x} z={DOCK.z} r={LOAD_RADIUS} on={() => ui.get().mode === "truck" && sim.truck.cargo === 0 && sim.bagsAtDock > 0} />

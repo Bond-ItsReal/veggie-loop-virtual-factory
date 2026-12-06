@@ -1,5 +1,5 @@
 import { CollisionWorld, type Body, vehicleBox, fillVehicleBox } from './collisions';
-import { VEG_SHOP } from './city';
+import { VEG_SHOP, ROADS, inRiver } from './city';
 export const WORKER_COUNT = 8;
 export const HAULER_COUNT = 2;
 export const WORKER_SPEED = 1.25;
@@ -11,6 +11,15 @@ const PATHS: readonly (readonly (readonly [number, number])[])[] = [
 export function createWorkers(): Worker[] {
   return PATHS.map((path, i) => ({ x: path[0]?.[0] ?? 0, z: path[0]?.[1] ?? 0, heading: Math.PI, phase: i, moving: false, target: path.length > 1 ? 1 : 0, path,
     body: { x: path[0]?.[0] ?? 0, z: path[0]?.[1] ?? 0, y: 1, hx: 0.35, hz: 0.35, hy: 0.9, id: -100 - i } }));
+}
+/** A modest twelve residents reuse the crew's waypoint and collision logic. */
+export function createPedestrians(): Worker[] {
+  const routes=ROADS.filter(r=>!r.roundabout&&r.x1>200&&Math.hypot(r.x2-r.x1,r.z2-r.z1)>65&&!inRiver((r.x1+r.x2)/2,(r.z1+r.z2)/2));
+  return routes.filter((_,i)=>i%3===0).slice(0,12).map((r,i)=>{
+    const len=Math.hypot(r.x2-r.x1,r.z2-r.z1),dx=(r.x2-r.x1)/len,dz=(r.z2-r.z1)/len,distance=r.width/2+1.2;
+    const path: [number,number][]=[[r.x1+dx*22-dz*distance,r.z1+dz*22+dx*distance],[r.x2-dx*22-dz*distance,r.z2-dz*22+dx*distance]];
+    const p=path[0]??[0,0];return{x:p[0],z:p[1],heading:Math.atan2(dx,dz),phase:i,moving:false,target:1,path,body:{x:p[0],z:p[1],y:1.12,hx:0.3,hy:0.9,hz:0.3,id:-500-i}};
+  });
 }
 export function stepWorkers(workers: Worker[], world: CollisionWorld, dt: number, player: { x: number; z: number }) {
   for (const w of workers) {

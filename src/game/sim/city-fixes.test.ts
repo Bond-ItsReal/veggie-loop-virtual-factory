@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DELIVERY_POINTS, INTERSECTIONS, LAYER_Y, ROAD_MARKS, ROAD_NODES, ROADS, ROUNDABOUTS, PARKS, inRiver, deliveryBuilding, VEG_SHOP, onRoad } from './city';
+import { DELIVERY_POINTS, INTERSECTIONS, LAYER_Y, ROAD_MARKS, ROAD_NODES, ROADS, ROUNDABOUTS, PARKS, inRiver, deliveryBuilding, segmentDistance, VEG_SHOP, onRoad } from './city';
 import { createHaulers, HAUL_ROUTE, stepHaulers } from './agents';
 import { CollisionWorld } from './collisions';
 import { BAG_PRICE, createSim, stepTruck } from './factory';
@@ -70,6 +70,7 @@ describe('targeted city repairs', () => {
     for(const p of DELIVERY_POINTS){
       expect(onRoad(p.x,p.z)).toBe(true);expect(inRiver(p.x,p.z)).toBe(false);
       const b=deliveryBuilding(p);expect(inRiver(b.x,b.z)).toBe(false);
+      expect(Math.min(...ROADS.map(r=>segmentDistance(b.x,b.z,r)-r.width/2))).toBeGreaterThan(8.4);
       expect(ROUNDABOUTS.some(c=>Math.hypot(b.x-c.x,b.z-c.z)<c.radius-9)).toBe(false);
       const s=createSim();Object.assign(s.truck,{x:p.x,z:p.z,cargo:2});stepTruck(s,0.05,0,0);
       expect(s.truck.money).toBe(2*BAG_PRICE);expect(s.truck.thanks).toBeGreaterThan(0);

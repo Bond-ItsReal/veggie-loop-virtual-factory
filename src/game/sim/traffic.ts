@@ -97,8 +97,9 @@ function blocks(tr: TrafficTruck, x: number, z: number) {
 }
 
 /** `player` is only looked at, so traffic brakes behind the player's truck. */
-export function stepTraffic(t: Traffic, dt: number, player?: { x: number; z: number }) {
+export function stepTraffic(t: Traffic, dt: number, player?: { x: number; z: number }, activeCount = t.trucks.length) {
   t.trucks.forEach((tr, i) => {
+    if(i>=activeCount)return;
     const old = { from:tr.from,to:tr.to,next:tr.next,d:tr.d,turned:tr.turned,wheelPhase:tr.wheelPhase };
     const p = piece(tr);
     const turning = (isTurn(tr.from, tr.to, tr.next) && p.len - tr.d < SLOW_DISTANCE) || (tr.turned && tr.d < SLOW_DISTANCE);
@@ -110,7 +111,7 @@ export function stepTraffic(t: Traffic, dt: number, player?: { x: number; z: num
     if (t.locks[tr.from] === i && tr.d > Math.min(CLEAR_DISTANCE, p.len * 0.4)) t.locks[tr.from] = -1;
     // Stay behind a truck driving the same way.
     t.trucks.forEach((o, j) => {
-      if (j !== i && blocks(tr, o.x, o.z) && Math.cos(o.heading - tr.heading) > 0.5) target = 0;
+      if (j < activeCount && j !== i && blocks(tr, o.x, o.z) && Math.cos(o.heading - tr.heading) > 0.5) target = 0;
     });
     if (player && blocks(tr, player.x, player.z)) target = 0;
     tr.speed = tr.speed < target ? Math.min(target, tr.speed + ACCEL * dt) : Math.max(target, tr.speed - BRAKE * dt);
@@ -132,7 +133,7 @@ export function stepTraffic(t: Traffic, dt: number, player?: { x: number; z: num
     let nx=tr.x+(desiredX-tr.x)*k,nz=tr.z+(desiredZ-tr.z)*k;
     if(!onRoad(nx,nz)){nx=desiredX;nz=desiredZ;}
     // A final nearby position check also covers crossing lanes and opposing roundabout traffic.
-    const blocked=t.trucks.some((o,j)=>j!==i&&Math.hypot(nx-o.x,nz-o.z)<6)||(player&&Math.hypot(nx-player.x,nz-player.z)<6);
+    const blocked=t.trucks.some((o,j)=>j<activeCount&&j!==i&&Math.hypot(nx-o.x,nz-o.z)<6)||(player&&Math.hypot(nx-player.x,nz-player.z)<6);
     if(blocked){Object.assign(tr,old);tr.speed=0;return;}
     tr.x=nx;tr.z=nz;
     const diff = Math.atan2(q.uz, q.ux) - tr.heading;

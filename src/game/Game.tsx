@@ -7,14 +7,14 @@ import { Building } from "./scene/Building";
 import { Factory } from "./scene/Factory";
 import { Workers } from "./scene/Workers";
 import { registerScene } from "./scene/colliderCatalog";
-import { CITY, VEG_SHOP } from "./sim/city";
+import { CITY, VEG_SHOP, PLAZA, RIVER, BRIDGES } from "./sim/city";
 import { vehicleBox, fillVehicleBox, type Body } from "./sim/collisions";
 import { stepWorkers, stepHaulers } from "./sim/agents";
 import { Truck } from "./scene/Truck";
 import { World } from "./scene/World";
 import { stepFactory, stepTruck } from "./sim/factory";
 import { stepTraffic } from "./sim/traffic";
-import { input, sim, traffic, ui, useUI, world, workers, haulers, performanceStats } from "./state";
+import { input, sim, traffic, ui, useUI, world, workers, pedestrians, haulers, performanceStats } from "./state";
 import { Hud } from "./ui/Hud";
 
 const FLY_SPEED = 22;
@@ -25,8 +25,8 @@ const LOOK_SENSITIVITY = 0.005;
 const CHASE_DISTANCE = 14;
 const CHASE_HEIGHT = 6.5;
 const AR_CENTER = new THREE.Vector3(40, 6, 0);
-const SKY = new THREE.Color("#bfe0f2");
-const FOG = new THREE.Fog("#cfe6ee", 160, 620);
+const FOG = new THREE.Fog("#cfe6ee", 200, 680);
+const EVENING_FOG = new THREE.Fog("#8e859b", 230, 680);
 const UP = new THREE.Vector3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
 const key = (...codes: string[]) => (codes.some((c) => input.keys.has(c)) ? 1 : 0);
@@ -37,14 +37,15 @@ function Stepper({ onReady }: { onReady: () => void }) {
   const registered = useRef(false);
   const registrationFrames = useRef(0);
   const player = useRef<Body>({ x: -8, y: 0.98, z: 13, hx: 0.35, hy: 0.9, hz: 0.35, id: -1 });
+  const chaseBody = useRef<Body>({x:0,y:6.5,z:0,hx:0.6,hy:0.6,hz:0.6,id:-3});
   const truckBody = useRef<Body>({ ...vehicleBox(sim.truck.x, sim.truck.z, sim.truck.heading), id: -2 });
   const trafficBodies = useMemo(() => traffic.trucks.map((t, i) => ({ ...vehicleBox(t.x, t.z, t.heading, t.kind === "car" ? 4.2 : t.kind === "bus" ? 9 : 8), id: -300 - i })), []);
   const accumulator = useRef(0);
-  const trafficPrevious = useMemo(() => traffic.trucks.map(t => ({ x: t.x, z: t.z, d: t.d, speed: t.speed })), []);
+  const trafficPrevious = useMemo(() => traffic.trucks.map(t => ({ x: t.x, z: t.z, d: t.d, speed: t.speed,from:t.from,to:t.to,next:t.next })), []);
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    const hooks = { sim, workers, haulers, traffic, world, ui, stats: performanceStats,
-      advance(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { stepFactory(sim, 0.05); stepTraffic(traffic, 0.05, sim.truck); stepHaulers(haulers, world, 0.05); stepWorkers(workers, world, 0.05, player.current); } },
+    const hooks = { sim, workers, pedestrians, haulers, traffic, world, ui, stats: performanceStats,
+      advance(seconds: number) { for (let t = 0; t < seconds; t += 0.05) { stepFactory(sim, 0.05); stepTraffic(traffic, 0.05, sim.truck, ui.get().quality === "low" ? 8 : traffic.trucks.length); stepHaulers(haulers, world, 0.05); stepWorkers(workers, world, 0.05, player.current); stepWorkers(pedestrians, world, 0.05, player.current); } },
       drive(seconds: number, throttle: number, steer: number) {
         for (let t = 0; t < seconds; t += 0.05) stepTruck(sim, 0.05, throttle, steer, resolveTruck);
       },
@@ -118,9 +119,16 @@ function Stepper({ onReady }: { onReady: () => void }) {
 
     if (!registered.current && ++registrationFrames.current >= 3) {
       registerScene(scene, world);
-      world.dynamic = [player.current, truckBody.current, ...trafficBodies, ...workers.map(w => w.body), ...haulers.map(h => h.body)];
+      world.dynamic = [player.current, truckBody.current, ...trafficBodies, ...workers.map(w => w.body), ...pedestrians.map(w => w.body), ...haulers.map(h => h.body)];
       // Waste piles outside the shop are solid, but tiny loose belt particles are not.
       world.add({ x: VEG_SHOP.x, y: 0.7, z: VEG_SHOP.z + 10, hx: 5, hy: 0.6, hz: 1.2 });
+      world.add({x:PLAZA.x,y:2,z:PLAZA.z,hx:7,hy:2,hz:7});
+      // Bank barriers have open bridge gaps, keeping trucks on the crossings.
+      for(const side of [-1,1]){let start=RIVER.z0;
+        for(const bridge of [...BRIDGES.map(b=>b.z).sort((a,b)=>a-b),RIVER.z1+14]){
+          const end=bridge-14;if(end>start)world.add({x:RIVER.x+side*RIVER.width/2,y:1,z:(start+end)/2,hx:0.3,hy:1,hz:(end-start)/2});start=bridge+14;
+        }
+      }
       registered.current = true;
     }
     previousHeading.current = sim.truck.heading;
@@ -130,19 +138,20 @@ function Stepper({ onReady }: { onReady: () => void }) {
     if (accumulator.current >= 0.1) {
       const tick = accumulator.current; accumulator.current = 0;
       const ox = trafficPrevious;
-      traffic.trucks.forEach((t, i) => { const old = ox[i]; if (old) { old.x = t.x; old.z = t.z; old.d = t.d; old.speed = t.speed; } });
-      stepTraffic(traffic, tick, sim.truck);
+      traffic.trucks.forEach((t, i) => { const old = ox[i]; if (old) { old.x = t.x; old.z = t.z; old.d = t.d; old.speed = t.speed; old.from=t.from;old.to=t.to;old.next=t.next; } });
+      stepTraffic(traffic, tick, sim.truck, ui.get().quality === "low" ? 8 : traffic.trucks.length);
       traffic.trucks.forEach((t, i) => {
         const b = trafficBodies[i], old = ox[i]; if (!b || !old) return;
         if (ui.get().quality === "low" && i >= 8) { t.x = old.x; t.z = old.z; t.d = old.d; t.speed = 0; b.y = -100; return; }
         const oldX = b.x, oldZ = b.z;
         fillVehicleBox(b, oldX, oldZ, t.heading, t.kind === "car" ? 4.2 : t.kind === "bus" ? 9 : 8);
         world.move(b, t.x - old.x, 0, t.z - old.z, b.id);
-        if (Math.hypot(b.x - t.x, b.z - t.z) > 0.05) { t.x = old.x; t.z = old.z; t.d = old.d; t.speed = 0; b.x = t.x; b.z = t.z; }
+        if (Math.hypot(b.x - t.x, b.z - t.z) > 0.05) { t.x = old.x; t.z = old.z; t.d = old.d; t.from=old.from;t.to=old.to;t.next=old.next;t.speed = 0; b.x = t.x; b.z = t.z; }
         else { b.x = t.x; b.z = t.z; }
       });
       stepHaulers(haulers, world, tick);
       stepWorkers(workers, world, tick, mode === "truck" ? sim.truck : player.current);
+      stepWorkers(pedestrians, world, tick, mode === "truck" ? sim.truck : player.current);
     }
 
     if (mode === "fly" || mode === "walk") {
@@ -182,6 +191,9 @@ function Stepper({ onReady }: { onReady: () => void }) {
       const a = t.heading + s.yaw;
       v.d.set(t.x - Math.cos(a) * CHASE_DISTANCE, CHASE_HEIGHT, t.z - Math.sin(a) * CHASE_DISTANCE);
       camera.position.lerp(v.d, 1 - Math.exp(-4 * dt));
+      const chase=chaseBody.current;chase.x=t.x;chase.y=CHASE_HEIGHT;chase.z=t.z;
+      world.move(chase,camera.position.x-t.x,camera.position.y-CHASE_HEIGHT,camera.position.z-t.z,chase.id);
+      camera.position.set(chase.x,chase.y,chase.z);
       camera.lookAt(t.x, 2.5, t.z);
     } else {
       s.r = clamp(s.r - my * 70 * dt, 55, 260);
@@ -217,18 +229,25 @@ function SunShadows() {
   }, [scene, quality]);
   return null;
 }
+/** A tiny generated sky texture, not an extra scene or post-processing pass. */
+function skyTexture(evening:boolean){
+  const canvas=document.createElement('canvas');canvas.width=32;canvas.height=128;const ctx=canvas.getContext('2d');
+  if(ctx){const gradient=ctx.createLinearGradient(0,0,0,128);gradient.addColorStop(0,evening?'#6b728f':'#87bfd7');gradient.addColorStop(0.65,evening?'#e6ab99':'#c3e1e8');gradient.addColorStop(1,evening?'#e8c29b':'#e8ecda');ctx.fillStyle=gradient;ctx.fillRect(0,0,32,128);}
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
+}
 function Renderer() {
   const { gl, scene, camera, size } = useThree();
   const effect = useMemo(() => new StereoEffect(gl), [gl]);
+  const skies = useMemo(() => [skyTexture(false),skyTexture(true)] as const, []);
   const wasVr = useRef(false);
   const frames = useRef({ seconds: 0, count: 0 });
   useFrame((_, delta) => {
     frames.current.seconds += delta; frames.current.count++;
     if (frames.current.seconds >= 1) { performanceStats.fps = Math.round(frames.current.count / frames.current.seconds); frames.current.seconds = 0; frames.current.count = 0; }
     performanceStats.calls = gl.info.render.calls; performanceStats.triangles = gl.info.render.triangles;
-    const { mode, vr } = ui.get();
-    scene.background = mode === "ar" ? null : SKY;
-    scene.fog = mode === "ar" ? null : FOG;
+    const { mode, vr, evening } = ui.get();
+    scene.background = mode === "ar" ? null : skies[evening?1:0];
+    scene.fog = mode === "ar" ? null : evening ? EVENING_FOG : FOG;
     if (vr) {
       effect.render(scene, camera);
       wasVr.current = true;
@@ -245,7 +264,7 @@ function Renderer() {
 }
 
 export function Game() {
-  const { mode, vr, quality } = useUI();
+  const { mode, vr, quality, evening } = useUI();
   const [ready, setReady] = useState(false);
   const [camState, setCamState] = useState<"off" | "on" | "blocked">("off");
   const video = useRef<HTMLVideoElement>(null);
@@ -323,8 +342,8 @@ export function Game() {
       >
         <Canvas shadows={quality === "medium"} dpr={[1, quality === "low" ? 1 : 1.5]} gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }} camera={{ fov: 60, near: 0.5, far: 700 }}>
           <Stepper onReady={() => setReady(true)} />
-          <hemisphereLight args={["#ffffff", "#7a8f5a", quality === "low" ? 1.9 : 1.1]} />
-          <directionalLight position={[60, 120, 80]} intensity={2.2} color="#fff4dc" castShadow={quality === "medium"}
+          <hemisphereLight args={["#ffffff", "#7a8f5a", evening ? 1 : quality === "low" ? 1.9 : 1.1]} />
+          <directionalLight position={[60, 120, 80]} intensity={evening ? 0.9 : 2.2} color={evening ? "#ffc694" : "#fff4dc"} castShadow={quality === "medium"}
             shadow-mapSize-width={512} shadow-mapSize-height={512} shadow-camera-left={-120} shadow-camera-right={120}
             shadow-camera-top={100} shadow-camera-bottom={-100} shadow-camera-far={280} shadow-bias={-0.0005} shadow-normalBias={0.02} />
           <SunShadows />

@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
+import { Suspense, useMemo } from 'react';
+import { useGLTF } from '@react-three/drei';
+import fountainAsset from '@/assets/models/plaza-fountain.glb.asset.json';
 import * as THREE from 'three';
-import { BRIDGES, LANDMARKS, PARKS, PLAZA, RIVER, ROUNDABOUTS } from '../sim/city';
+import { BRIDGES, PARKS, PLAZA, RIVER, ROUNDABOUTS } from '../sim/city';
 import { Particles } from './Particles';
 import { Sign } from './World';
 const GREEN=['#499154','#73a66b','#8bb775'];
@@ -8,6 +10,13 @@ const parkTrees = PARKS.flatMap(p=>Array.from({length:12},(_,i)=>({x:p.x+Math.co
 const riverTrees=Array.from({length:38},(_,i)=>({x:RIVER.x+(i%2?1:-1)*(RIVER.width/2+6),z:-300+Math.floor(i/2)*33})).filter(p=>!BRIDGES.some(b=>Math.abs(p.z-b.z)<20));
 const trees=[...parkTrees,...riverTrees];
 const benches=PARKS.flatMap(p=>Array.from({length:4},(_,i)=>({x:p.x+Math.cos(i*Math.PI/2)*(p.radius-10),z:p.z+Math.sin(i*Math.PI/2)*(p.radius-10),angle:i*Math.PI/2})));
+/** Normalize the licensed fountain once; its explicit simple collider does not depend on loading. */
+function PlazaFountain(){
+  const {scene}=useGLTF(fountainAsset.url);
+  const object=useMemo(()=>{const clone=scene.clone(true);const bounds=new THREE.Box3().setFromObject(clone),size=bounds.getSize(new THREE.Vector3()),centre=bounds.getCenter(new THREE.Vector3());
+    const scale=14/Math.max(size.x,size.z);clone.scale.setScalar(scale);clone.position.set(-centre.x*scale,-bounds.min.y*scale,-centre.z*scale);return clone;},[scene]);
+  return <group position={[PLAZA.x,0,PLAZA.z]} userData={{decoration:true}}><primitive object={object} /></group>;
+}
 /** Low-poly landmark silhouettes, open parks and a river; no reflective water or local shadow lights. */
 export function CityLandmarks(){
   const water=useMemo(()=>new THREE.MeshLambertMaterial({color:'#69b9bd',side:THREE.DoubleSide}),[]);
@@ -42,14 +51,7 @@ export function CityLandmarks(){
     <mesh position={[PLAZA.x,0.018,PLAZA.z]} rotation={[-Math.PI/2,0,0]} userData={{walkable:true}}>
       <circleGeometry args={[PLAZA.radius,32]} /><meshLambertMaterial color="#d8cbbb" />
     </mesh>
-    {/* Fountain basin, raised water and one simple water jet. */}
-    <group position={[PLAZA.x,0,PLAZA.z]}>
-      <mesh position={[0,0.45,0]}><cylinderGeometry args={[7,7.5,0.9,20]} /><meshStandardMaterial color="#b6c5c0" roughness={0.8} /></mesh>
-      <mesh position={[0,0.92,0]} rotation={[-Math.PI/2,0,0]}><circleGeometry args={[6.6,20]} /><meshBasicMaterial color="#64bdc7" /></mesh>
-      <mesh position={[0,2.2,0]}><cylinderGeometry args={[0.7,1.4,3,8]} /><meshStandardMaterial color="#cccabe" /></mesh>
-      <mesh position={[0,4,0]}><cylinderGeometry args={[3.6,3.8,0.35,16]} /><meshStandardMaterial color="#d8d4c8" /></mesh>
-      <mesh position={[0,5.7,0]}><coneGeometry args={[0.35,3,6]} /><meshBasicMaterial color="#9bdfe1" /></mesh>
-    </group>
+    <Suspense fallback={null}><PlazaFountain /></Suspense>
     {/* The tall steel tower has a tapered silhouette and open legs. */}
     <group position={[390,0,155]}>
       {[-1,1].flatMap(sx=>[-1,1].map(sz=><mesh key={`${sx},${sz}`} position={[sx*5,25,sz*5]} rotation={[sz*0.14,0,-sx*0.14]}>
@@ -78,6 +80,29 @@ export function CityLandmarks(){
       <Particles static count={6} update={(i,o)=>o.position.set(-13+i*5,3.6,7.1)}><boxGeometry args={[3,5,0.15]} /><meshLambertMaterial color="#577d87" /></Particles>
       <Sign title="GARE AGROLOOP" sub="" w={20} position={[0,7,7.2]} />
       <mesh position={[0,0.04,-15]} rotation={[-Math.PI/2,0,0]} userData={{walkable:true}}><planeGeometry args={[44,10]} /><meshLambertMaterial color="#b5b6ae" /></mesh>
+    </group>
+    <group userData={{decoration:true}}>
+      <Particles static count={18} update={(i,o)=>{o.position.set(210+(i%6)*105,100+(i%3)*8,-225+Math.floor(i/6)*210);o.scale.set(14+(i%3)*4,3.5,6);}}>
+        <sphereGeometry args={[1,8,5]} /><meshLambertMaterial color="#f5f1e5" />
+      </Particles>
+      <Particles static maxDistance={350} count={PARKS.length*12} colors={['#db6d73','#efce53','#b58bc9']} update={(i,o)=>{const p=PARKS[Math.floor(i/12)];if(!p)return;const a=i*Math.PI/6;o.position.set(p.x+Math.cos(a)*6,0.45,p.z+Math.sin(a)*6);}}>
+        <dodecahedronGeometry args={[0.8,0]} /><meshLambertMaterial />
+      </Particles>
+    </group>
+    {[{x:538,z:-205,name:'Jardin Nord'},{x:328,z:157,name:'Avenue des Jardins'},{x:600,z:-110,name:'Gare Centrale'}].map(p=><group key={p.name} position={[p.x,0,p.z]}>
+      <mesh position={[0,1.7,0]}><boxGeometry args={[6,3.4,0.25]} /><meshStandardMaterial color="#7b9c9b" /></mesh>
+      <mesh position={[0,3.5,-1]}><boxGeometry args={[7,0.2,3]} /><meshStandardMaterial color="#5b747a" /></mesh>
+      <mesh position={[0,0.6,-1]}><boxGeometry args={[4,0.25,1]} /><meshStandardMaterial color="#bd9878" /></mesh>
+      <Sign title="BUS" sub={p.name} w={3} position={[4,3,0]} />
+    </group>)}
+    <group position={[230,0,-174]}>
+      <mesh position={[0,2.1,0]}><boxGeometry args={[5,4.2,4]} /><meshStandardMaterial color="#bdcdb5" /></mesh>
+      <mesh position={[0,4.5,0]}><coneGeometry args={[4,1.8,4]} /><meshLambertMaterial color="#7b9597" /></mesh>
+      <Sign title="KIOSQUE" sub="" w={4} position={[0,3,2.1]} />
+    </group>
+    <group position={[210,0,-12]}>
+      <mesh position={[0,4,0]}><boxGeometry args={[0.3,8,0.3]} /><meshStandardMaterial color="#637b7d" /></mesh>
+      <Sign title="AGROLOOP" sub="A greener city" w={13} position={[0,7,0.2]} />
     </group>
     {/* Repeated bank trees and park benches are batched, not individual meshes. */}
     <Particles static maxDistance={500} count={trees.length} update={(i,o)=>{const p=trees[i];if(p)o.position.set(p.x,1.6,p.z);}}>

@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Camera, Flame, Footprints, Glasses, Minus, OctagonAlert, Plane, Plus, Truck, Settings2, X } from "lucide-react";
+import { Camera, Flame, Footprints, Glasses, Minus, OctagonAlert, Plane, Plus, Truck, Settings2, X, Sun, Moon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CITY, DELIVERY_POINTS, ROADS, VEG_SHOP, RIVER, ROUNDABOUTS, PARKS, LANDMARKS } from "../sim/city";
 import { SAFE_RPM, resetEstop, setTargetRpm, startFire, tripEstop, type Stage } from "../sim/factory";
@@ -130,7 +130,7 @@ function Minimap({ target }: { target: number }) {
             )}
             <circle cx={p.x} cy={p.z} r={i === target ? 7 : 5} fill={p.color} strokeWidth={1.5} className="stroke-card" />
             <text x={p.x} y={p.z + (p.z < 0 ? 21 : -11)} fontSize={17} fontWeight={700} textAnchor="middle" className={i === target ? "fill-primary" : "fill-foreground"}>
-              {p.name.replace(/^City /, "")}
+              {p.name === "City Veg Market" ? "Veg Market" : p.name}
             </text>
           </g>
         ))}
@@ -150,7 +150,7 @@ const MODES: { id: Mode; label: string; icon: ReactNode }[] = [
 ];
 
 export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
-  const { mode, vr, quality, showFps } = useUI();
+  const { mode, vr, quality, showFps, evening } = useUI();
   const [settings, setSettings] = useState(false);
   const [s, setS] = useState(snapshot);
   const fireIndex = useRef(0);
@@ -216,6 +216,10 @@ export function Hud({ cameraBlocked }: { cameraBlocked: boolean }) {
         {settings && !vr && <div className="pointer-events-auto w-56 rounded-lg border border-border bg-card p-3">
           <div className="mb-3 flex items-center justify-between font-display font-bold">Settings <Button aria-label="Close settings" onClick={() => setSettings(false)}><X className="h-4 w-4" /></Button></div>
           <label className="flex items-center justify-between text-sm">FPS <input type="checkbox" checked={showFps} onChange={e => ui.set({ showFps: e.target.checked })} /></label>
+          <div className="mt-3 flex gap-2">
+            <Button size="sm" variant={evening?'outline':'default'} onClick={()=>ui.set({evening:false})}><Sun className="h-4 w-4" />Day</Button>
+            <Button size="sm" variant={evening?'default':'outline'} onClick={()=>ui.set({evening:true})}><Moon className="h-4 w-4" />Evening</Button>
+          </div>
           <fieldset className="mt-3"><legend className="mb-1 text-sm">Quality</legend>
             <div className="flex gap-4">{(["low", "medium"] as const).map(q => <label key={q} className="flex items-center gap-1 text-sm capitalize"><input type="radio" name="quality" value={q} checked={q === quality} onChange={() => ui.set({ quality: q })} />{q}</label>)}</div>
           </fieldset>
